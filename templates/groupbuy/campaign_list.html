@@ -18,60 +18,8 @@
   </div>
 </div>
 
-<div class="row g-4">
-  {% for c in campaigns %}
-    <div class="col-md-6">
-      <div class="card card-agri bg-white p-4 h-100 d-flex flex-column">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <span class="badge bg-agri-soft text-agri">{{ c.code }}</span>
-          <span class="badge {% if c.status == 'confirming' %}bg-success{% elif c.status == 'open' %}bg-primary{% elif c.status == 'closed_success' %}bg-dark{% else %}bg-secondary{% endif %}">
-            {{ c.get_status_display }}
-          </span>
-        </div>
-        <h2 class="h5 fw-bold mb-1">
-          <a href="{% url 'groupbuy:campaign_detail' c.slug %}" class="text-decoration-none text-dark">{{ c.title }}</a>
-        </h2>
-        <div class="small text-muted mb-2">
-          Nhà sản xuất: {{ c.vendor.name }} · Điểm nhận: <strong>{{ c.pickup_point }}</strong>
-        </div>
-
-        <div class="bg-light rounded p-3 mb-3">
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <span>Giá nhóm ưu đãi:</span>
-            <strong class="fs-5 text-agri">{{ c.group_unit_price|intcomma }}đ/bao 25 kg</strong>
-          </div>
-          <div class="d-flex justify-content-between small text-muted mb-2">
-            <span>Phí giao tập kết HTX:</span>
-            <span>{{ c.shipping_fee_per_household|intcomma }}đ / hộ</span>
-          </div>
-          <div class="d-flex justify-content-between small fw-semibold mb-1">
-            <span>Đã đăng ký: {{ c.registered_qty }}/{{ c.min_threshold_qty }} bao</span>
-            <span>Đã xác nhận: {{ c.confirmed_qty }}/{{ c.min_threshold_qty }} bao</span>
-          </div>
-          <div class="progress" style="height: 10px;">
-            <div class="progress-bar bg-success" role="progressbar" style="width: {{ c.progress_percent }}%;" aria-valuenow="{{ c.progress_percent }}" aria-valuemin="0" aria-valuemax="100"></div>
-          </div>
-          <div class="small text-muted mt-1">
-            {% if c.remaining_to_threshold > 0 %}
-              Còn thiếu <strong>{{ c.remaining_to_threshold }} bao</strong> để mở xác nhận ·
-            {% else %}
-              Đã đạt ngưỡng mở xác nhận ·
-            {% endif %}
-            Hạn chốt: {{ c.deadline|date:"d/m/Y H:i" }}
-          </div>
-        </div>
-
-        <div class="mt-auto">
-          <a href="{% url 'groupbuy:campaign_detail' c.slug %}" class="btn btn-agri btn-lg-mobile fw-semibold w-100">
-            Mở chi tiết & Tham gia gom đơn
-          </a>
-        </div>
-      </div>
-    </div>
-  {% empty %}
-    <div class="col-12">
-      <div class="card card-agri bg-white p-4 text-center text-muted">Chưa có đợt gom đơn nào.</div>
-    </div>
-  {% endfor %}
+<div class="campaign-grid">
+  {% for c in campaigns %}{% include "includes/campaign_card.html" %}
+  {% empty %}<p class="blank-state">Hiện chưa có đợt gom nào.</p>{% endfor %}
 </div>
 {% endblock %}

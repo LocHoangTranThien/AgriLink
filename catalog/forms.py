@@ -81,7 +81,7 @@ class ProductWithTiersForm(forms.ModelForm):
             "sku": "Mã SKU sản phẩm",
             "category": "Danh mục",
             "name": "Tên sản phẩm",
-            "bag_weight_kg": "Khối lượng mỗi bao (kg)",
+            "bag_weight_kg": "Khối lượng quy đổi (kg)",
             "unit_label": "Đơn vị hiển thị",
             "origin": "Nguồn gốc công bố",
             "npk_or_nutrient_info": "Chỉ tiêu dinh dưỡng / Thành phần",
@@ -98,7 +98,7 @@ class ProductWithTiersForm(forms.ModelForm):
             "sku": forms.TextInput(attrs={"class": "form-control"}),
             "category": forms.Select(attrs={"class": "form-select"}),
             "name": forms.TextInput(attrs={"class": "form-control"}),
-            "bag_weight_kg": forms.NumberInput(attrs={"class": "form-control"}),
+            "bag_weight_kg": forms.NumberInput(attrs={"class": "form-control", "step": "0.001", "min": "0.001"}),
             "unit_label": forms.TextInput(attrs={"class": "form-control"}),
             "origin": forms.TextInput(attrs={"class": "form-control"}),
             "npk_or_nutrient_info": forms.TextInput(attrs={"class": "form-control"}),
@@ -130,7 +130,7 @@ class ProductWithTiersForm(forms.ModelForm):
         if not product.image_url:
             product.image_url = "/static/img/bag-organic-green.svg"
         if not product.slug:
-            base_slug = slugify(f"{product.name}-{product.bag_weight_kg}kg") or product.sku.lower()
+            base_slug = slugify(f"{product.name}-{product.format_weight()}kg") or product.sku.lower()
             slug = base_slug
             idx = 1
             while Product.objects.filter(slug=slug).exclude(pk=product.pk).exists():

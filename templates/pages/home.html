@@ -1,88 +1,26 @@
-{% extends "base.html" %}
-{% load humanize %}
-
-{% block title %}AgriLink | Sàn giao dịch vật tư nông nghiệp trực tiếp từ nhà sản xuất{% endblock %}
-{% block meta_description %}Mua phân hữu cơ đóng bao 25 kg trực tiếp từ nhà sản xuất với bảng giá sỉ theo bậc tự động và gom đơn HTX tiết kiệm phí vận chuyển.{% endblock %}
-
+{% extends "base.html" %}{% load static %}
+{% block title %}AgriLink | Mua vật tư nông nghiệp và gom đơn tại HTX{% endblock %}
 {% block content %}
-<section class="hero-banner p-4 p-md-5 mb-4 shadow-sm">
-  <div class="row align-items-center g-4">
-    <div class="col-lg-8">
-      <span class="badge bg-warning text-dark mb-2">Kết nối trực tiếp Nhà sản xuất · Nông dân · HTX</span>
-      <h1 class="display-6 fw-bold mb-2">Vật tư nông nghiệp chuẩn nguồn gốc, giá sỉ theo bậc & gom đơn HTX</h1>
-      <p class="lead mb-3 opacity-90">
-        So sánh minh bạch phân hữu cơ bao 25 kg giữa các nhà sản xuất, tự động giảm đơn giá từ mốc 10 bao và 50 bao, hoặc góp bao cùng Hợp tác xã để chia sẻ phí vận chuyển.
-      </p>
-      <div class="d-flex flex-wrap gap-2">
-        <a href="{% url 'catalog:product_list' %}" class="btn btn-warning text-dark fw-bold px-4">Xem danh mục & Giá sỉ</a>
-        <a href="{% url 'groupbuy:campaign_list' %}" class="btn btn-outline-light fw-semibold px-4">Tham gia gom đơn HTX</a>
-        <a href="{% url 'catalog:compare' %}" class="btn btn-outline-light px-3">So sánh bao 25 kg</a>
-      </div>
-    </div>
-    <div class="col-lg-4">
-      <div class="bg-white text-dark rounded-3 p-3 shadow-sm">
-        <div class="fw-bold text-agri mb-2">3 điểm khác biệt của AgriLink</div>
-        <ul class="small mb-0 ps-3">
-          <li class="mb-1"><strong>Giá sỉ theo bậc:</strong> 1–9 bao (300k), 10–49 bao (285k), ≥50 bao (270k).</li>
-          <li class="mb-1"><strong>Gom đơn tại HTX:</strong> Nhiều hộ góp 5 bao đạt 100 bao, ship còn 15.000đ/hộ.</li>
-          <li><strong>Minh bạch giao dịch:</strong> Lưu giá chốt, khóa tồn kho nguyên tử và đối soát theo mã đơn.</li>
-        </ul>
-      </div>
-    </div>
+<section class="field-hero">
+  <div class="field-copy">
+    <p class="hero-kicker">Vật tư nông nghiệp</p><h1>Mua tận nguồn.<br>Gom cùng HTX.</h1>
+    <p>Tra giá theo số bao, so sánh nhà sản xuất và chọn điểm nhận hàng cho vụ mùa của bạn.</p>
+    <form class="field-search" action="{% url 'catalog:product_list' %}" method="get" role="search"><label class="visually-hidden" for="home-query">Tên vật tư, nhà sản xuất hoặc xuất xứ</label><input id="home-query" type="search" name="q" placeholder="Tìm phân bón, nhà sản xuất…"><button type="submit">Tìm</button></form>
+    <a class="hero-link" href="{% url 'catalog:product_list' %}">Xem danh mục vật tư <span aria-hidden="true">→</span></a>
   </div>
+  <div class="field-photo"><img src="{% static 'img/dong-lua.webp' %}" width="900" height="600" alt="" fetchpriority="high"></div>
 </section>
-
-<section class="mb-5">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="h4 fw-bold text-agri mb-0">Sản phẩm vật tư bao 25 kg nổi bật</h2>
-    <a href="{% url 'catalog:product_list' %}" class="text-decoration-none fw-semibold">Xem tất cả →</a>
-  </div>
-  <div class="row g-4">
-    {% for card in featured_cards %}
-      <div class="col-md-6 col-lg-3">
-        <div class="card card-agri h-100 bg-white">
-          <img src="{{ card.product.image_url|default:'/static/img/bag-organic-green.svg' }}" alt="{{ card.product.get_effective_alt }}" class="product-thumb p-2">
-          <div class="card-body d-flex flex-column">
-            <span class="badge bg-agri-soft text-agri align-self-start mb-2">{{ card.product.vendor.name }}</span>
-            <h3 class="h6 fw-bold mb-1">
-              <a href="{% url 'catalog:product_detail' card.product.slug %}" class="text-decoration-none text-dark">{{ card.product.name }}</a>
-            </h3>
-            <div class="small text-muted mb-2">{{ card.product.unit_label }} · Còn {{ card.product.stock }} bao</div>
-            <div class="fw-bold text-agri mb-3">{{ card.min_price|intcomma }}đ – {{ card.max_price|intcomma }}đ/bao</div>
-            <a href="{% url 'catalog:product_detail' card.product.slug %}" class="btn btn-agri btn-sm mt-auto fw-semibold">Tính giá theo số lượng</a>
-          </div>
-        </div>
-      </div>
-    {% endfor %}
-  </div>
+<section class="home-section">
+  <div class="section-head"><h2>Gom đơn cùng hợp tác xã</h2><a href="{% url 'groupbuy:campaign_list' %}">Tất cả đợt gom →</a></div>
+  <div class="campaign-grid">{% for c in open_campaigns %}{% include "includes/campaign_card.html" %}{% empty %}<p class="blank-state">Hiện chưa có đợt gom đang mở. Bạn vẫn có thể mua trực tiếp từ nhà sản xuất.</p>{% endfor %}</div>
 </section>
-
-<section class="mb-4">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="h4 fw-bold text-agri mb-0">Đợt gom đơn HTX đang mở</h2>
-    <a href="{% url 'groupbuy:campaign_list' %}" class="text-decoration-none fw-semibold">Tất cả đợt gom →</a>
-  </div>
-  <div class="row g-4">
-    {% for c in open_campaigns %}
-      <div class="col-md-6">
-        <div class="card card-agri bg-white p-4 h-100">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="badge bg-agri-soft text-agri">{{ c.code }}</span>
-            <span class="badge bg-primary">{{ c.get_status_display }}</span>
-          </div>
-          <h3 class="h5 fw-bold">{{ c.title }}</h3>
-          <div class="small text-muted mb-2">Điểm nhận: {{ c.pickup_point }} · Giá nhóm: <strong class="text-agri">{{ c.group_unit_price|intcomma }}đ/bao</strong></div>
-          <div class="progress mb-2" style="height: 10px;">
-            <div class="progress-bar bg-success" style="width: {{ c.progress_percent }}%;"></div>
-          </div>
-          <div class="d-flex justify-content-between small mb-3">
-            <span>Đã đăng ký: <strong>{{ c.registered_qty }}/{{ c.min_threshold_qty }} bao</strong></span>
-            <span>Còn thiếu {{ c.remaining_to_threshold }} bao</span>
-          </div>
-          <a href="{% url 'groupbuy:campaign_detail' c.slug %}" class="btn btn-outline-success fw-semibold">Mở đợt gom & Góp bao</a>
-        </div>
-      </div>
-    {% endfor %}
-  </div>
+{% if categories %}
+<section class="home-section">
+  <div class="section-head"><h2>Danh mục vật tư ({{ total_categories }} nhóm · {{ total_vendors }} nhà sản xuất)</h2><a href="{% url 'catalog:product_list' %}">Xem tất cả {{ total_products }} sản phẩm →</a></div>
+  <div class="cat-strip">{% for cat in categories %}<a class="cat-pill" href="{% url 'catalog:product_list' %}?danh_muc={{ cat.slug }}"><span>{{ cat.name }}</span><b>{{ cat.active_count }}</b></a>{% endfor %}</div>
+</section>
+{% endif %}
+<section class="home-section"><div class="section-head"><h2>Vật tư đang bán</h2><a href="{% url 'catalog:product_list' %}">Xem danh mục ({{ total_products }}) →</a></div>
+  <div class="supply-grid">{% for card in featured_cards %}{% include "includes/product_card.html" %}{% empty %}<p class="blank-state">Chưa có vật tư đang bán.</p>{% endfor %}</div>
 </section>
 {% endblock %}

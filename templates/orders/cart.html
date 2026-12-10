@@ -1,78 +1,22 @@
-{% extends "base.html" %}
-{% load humanize %}
-
-{% block title %}Giỏ hàng & Giá sỉ theo bậc | AgriLink{% endblock %}
-
-{% block content %}
-<h1 class="h3 fw-bold text-agri mb-3">Giỏ hàng của bạn</h1>
-
+{% extends "base.html" %}{% load humanize %}
+{% block title %}Giỏ hàng | AgriLink{% endblock %}
+{% block content %}<h1>Giỏ hàng của bạn</h1>
 {% if line_rows %}
-  {% if vendor_count > 1 %}
-    <div class="alert alert-info">
-      Giỏ hàng đang có sản phẩm từ <strong>{{ vendor_count }} gian hàng</strong> khác nhau. Khi xác nhận đặt, hệ thống sẽ tự động tách thành <strong>{{ vendor_count }} đơn hàng riêng</strong> theo từng nhà bán.
-    </div>
-  {% endif %}
-
-  <div class="card card-agri bg-white p-3">
-    <div class="table-responsive">
-      <table class="table align-middle mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>Sản phẩm & Nhà bán</th>
-            <th>Bậc giá sỉ</th>
-            <th>Đơn giá</th>
-            <th style="width: 170px;">Số lượng (bao)</th>
-            <th>Thành tiền</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in line_rows %}
-            <tr data-cart-item-id="{{ row.item.id }}">
-              <td>
-                <div class="fw-bold">
-                  <a href="{% url 'catalog:product_detail' row.item.product.slug %}" class="text-decoration-none text-dark">{{ row.item.product.name }}</a>
-                </div>
-                <div class="small text-muted">{{ row.item.product.vendor.name }} · Tồn kho: {{ row.item.product.stock }} bao</div>
-              </td>
-              <td><span class="badge bg-agri-soft text-agri cart-tier-label">{{ row.pricing.tier_label }}</span></td>
-              <td class="fw-semibold cart-unit-price">{{ row.pricing.unit_price|intcomma }}đ</td>
-              <td>
-                <form method="post" action="{% url 'orders:cart_update' row.item.id %}" class="d-flex gap-1">
-                  {% csrf_token %}
-                  <input type="number" name="quantity" min="1" max="{{ row.item.product.stock }}" value="{{ row.item.quantity }}" class="form-control form-control-sm cart-qty-input">
-                  <button type="submit" class="btn btn-sm btn-outline-success">Lưu</button>
-                </form>
-                {{ row.tiers|json_script:row.script_id }}
-              </td>
-              <td class="fw-bold text-agri cart-line-total">{{ row.pricing.subtotal|intcomma }}đ</td>
-              <td class="text-end">
-                <form method="post" action="{% url 'orders:cart_remove' row.item.id %}">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
-                </form>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <div class="d-flex flex-wrap justify-content-between align-items-center border-top pt-3 mt-3 gap-2">
-      <div>
-        <span class="text-muted">Tạm tính tiền hàng (chưa gồm phí giao):</span>
-        <strong id="cart-grand-subtotal" class="fs-4 text-agri ms-2">{{ grand_subtotal|intcomma }}đ</strong>
-      </div>
-      <div class="d-flex gap-2">
-        <a href="{% url 'catalog:product_list' %}" class="btn btn-outline-secondary">Mua thêm vật tư</a>
-        <a href="{% url 'orders:checkout' %}" class="btn btn-agri fw-semibold px-4">Tiến hành đặt hàng →</a>
-      </div>
-    </div>
-  </div>
+  {% if vendor_count > 1 %}<p>Giỏ hàng được chia thành {{ vendor_count }} đơn. Mỗi nhà sản xuất giao phần hàng của mình.</p>{% endif %}
+  {% regroup line_rows by item.product.vendor as shops %}
+  {% for shop in shops %}<section class="basket-shop"><h2>{{ shop.grouper.name }}</h2>
+    {% for row in shop.list %}<article class="basket-line" data-cart-item-id="{{ row.item.id }}">
+      <div><h3><a href="{% url 'catalog:product_detail' row.item.product.slug %}">{{ row.item.product.name }}</a></h3><span class="stock">{{ row.item.product.unit_label }} · Còn {{ row.item.product.stock }} bao</span><p><span class="cart-tier-label">{{ row.pricing.tier_label }}</span> · <b class="cart-unit-price">{{ row.pricing.unit_price|intcomma }}đ</b>/bao</p></div>
+      <div><form method="post" action="{% url 'orders:cart_update' row.item.id %}" class="cart-controls">{% csrf_token %}
+        <label class="visually-hidden" for="cart-{{ row.item.id }}">Số bao {{ row.item.product.name }}</label>
+        <div class="stepper" data-stepper><button type="button" data-step="-1" aria-label="Giảm một bao">−</button><input id="cart-{{ row.item.id }}" class="cart-qty-input" type="number" inputmode="numeric" name="quantity" min="1" max="{{ row.item.product.stock }}" value="{{ row.item.quantity }}" required><button type="button" data-step="1" aria-label="Tăng một bao">+</button></div>
+        <button class="btn btn-outline-success">Lưu</button></form>{{ row.tiers|json_script:row.script_id }}</div>
+      <div class="basket-amount"><strong class="cart-line-total">{{ row.pricing.subtotal|intcomma }}đ</strong>
+        <form method="post" action="{% url 'orders:cart_remove' row.item.id %}" data-confirm="Xóa sản phẩm này khỏi giỏ hàng?">{% csrf_token %}<button class="quiet-button">Xóa</button></form></div>
+    </article>{% endfor %}</section>{% endfor %}
+  <section class="sheet cart-total"><div><span>Tiền hàng trước phí giao</span><strong id="cart-grand-subtotal">{{ grand_subtotal|intcomma }}đ</strong></div>
+    <p id="cart-edit-notice" role="status" hidden>Bấm Lưu cho từng sản phẩm đã đổi số bao trước khi đặt hàng.</p>
+    <a href="{% url 'orders:checkout' %}" id="checkout-link" class="btn btn-commit">Xem lại và chốt đơn →</a></section>
 {% else %}
-  <div class="card card-agri bg-white p-5 text-center">
-    <h2 class="h5 fw-bold mb-2">Giỏ hàng đang trống</h2>
-    <p class="text-muted mb-3">Hãy chọn phân hữu cơ hoặc vật tư bao 25 kg để xem bảng giá sỉ tự động.</p>
-    <div><a href="{% url 'catalog:product_list' %}" class="btn btn-agri fw-semibold">Khám phá danh mục</a></div>
-  </div>
-{% endif %}
-{% endblock %}
+  <section class="blank-state"><h2>Giỏ hàng đang trống</h2><p>Chọn vật tư để xem giá theo số lượng và phí giao hàng.</p><a class="btn btn-agri" href="{% url 'catalog:product_list' %}">Xem danh mục vật tư</a></section>
+{% endif %}{% endblock %}

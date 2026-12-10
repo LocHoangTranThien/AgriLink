@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load humanize %}
 
-{% block title %}So sánh 2 bao phân bón 25 kg | AgriLink{% endblock %}
+{% block title %}So sánh 2 sản phẩm vật tư nông nghiệp | AgriLink{% endblock %}
 
 {% block content %}
-<h1 class="h3 fw-bold text-agri mb-2">So sánh hai sản phẩm bao 25 kg cùng quy cách</h1>
-<p class="text-muted mb-3">Giúp hộ nông dân và HTX đối chiếu nguồn gốc, thành phần, bậc giá sỉ và tổng chi phí ở mốc 10 bao.</p>
+<h1 class="h3 fw-bold text-agri mb-2">So sánh hai sản phẩm vật tư nông nghiệp</h1>
+<p class="text-muted mb-3">Giúp hộ nông dân và HTX đối chiếu nguồn gốc, thành phần, bậc giá sỉ và tổng chi phí ở mốc 10 đơn vị.</p>
 
 <form method="get" class="card card-agri bg-white p-3 mb-4">
   <div class="row g-2 align-items-end">
@@ -13,7 +13,7 @@
       <label class="form-label small fw-semibold" for="compare-left">Sản phẩm A</label>
       <select id="compare-left" name="left" class="form-select">
         {% for p in all_25kg %}
-          <option value="{{ p.id }}" {% if left and left.product.id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.vendor.name }})</option>
+          <option value="{{ p.id }}" {% if left and left.product.id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.unit_label }} · {{ p.vendor.name }})</option>
         {% endfor %}
       </select>
     </div>
@@ -21,7 +21,7 @@
       <label class="form-label small fw-semibold" for="compare-right">Sản phẩm B</label>
       <select id="compare-right" name="right" class="form-select">
         {% for p in all_25kg %}
-          <option value="{{ p.id }}" {% if right and right.product.id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.vendor.name }})</option>
+          <option value="{{ p.id }}" {% if right and right.product.id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.unit_label }} · {{ p.vendor.name }})</option>
         {% endfor %}
       </select>
     </div>

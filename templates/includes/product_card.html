@@ -1,0 +1,15 @@
+{% load humanize %}
+<article class="supply-card">
+  <a class="supply-image" href="{% url 'catalog:product_detail' card.product.slug %}" aria-label="Xem {{ card.product.name }}">
+    <img src="{{ card.product.get_display_image_url }}" alt="{{ card.product.get_effective_alt }}" loading="lazy" width="400" height="300">
+    <span>{{ card.product.unit_label }}</span>
+  </a>
+  <div class="supply-info"><p class="maker">{{ card.product.vendor.name }}</p>
+    <h3><a href="{% url 'catalog:product_detail' card.product.slug %}">{{ card.product.name }}</a></h3>
+    <p class="stock">{% if card.product.stock %}Còn {{ card.product.stock }} {{ card.product.unit_noun }}{% else %}Hết hàng{% endif %}</p>
+    <div class="card-prices"><div><span>Giá mua 1 {{ card.product.unit_noun }}</span><strong>{{ card.tiers.0.unit_price|intcomma }}đ</strong></div>
+      {% if card.tiers.1 %}<div><span>Từ {{ card.tiers.1.min_qty }} {{ card.product.unit_noun }}</span><strong>{{ card.tiers.1.unit_price|intcomma }}đ/{{ card.product.unit_noun }}</strong></div>{% endif %}
+    </div>
+    <a class="card-action" href="{% url 'catalog:product_detail' card.product.slug %}">Xem giá theo số lượng <span aria-hidden="true">→</span></a>
+  </div>
+</article>

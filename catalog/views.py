@@ -1,3 +1,6 @@
+from decimal import Decimal, InvalidOperation
+from django.core.paginator import Paginator
+from django.utils import timezone
 from django.contrib import messages
 from django.db.models import Q
 from django.http import Http404
@@ -38,15 +41,45 @@ def product_list_view(request):
             products = products.filter(category=active_category)
     if vendor_slug:
         products = products.filter(vendor__slug=vendor_slug)
-    if weight.isdigit():
-        products = products.filter(bag_weight_kg=int(weight))
+    if weight:
+        try:
+            products = products.filter(bag_weight_kg=Decimal(weight))
+        except InvalidOperation:
+            pass
 
     has_filters = any([q, cat_slug, vendor_slug, weight])
-    categories = Category.objects.all()
-    vendors = Vendor.objects.filter(is_approved=True)
+    categories = (
+        Category.objects.filter(products__is_active=True, products__vendor__is_approved=True)
+        .distinct()
+        .order_by("code", "name")
+    )
+    vendors = Vendor.objects.filter(is_approved=True).order_by("name")
+
+    raw_weights = (
+        Product.objects.filter(is_active=True, vendor__is_approved=True)
+        .values_list("bag_weight_kg", flat=True)
+        .distinct()
+        .order_by("bag_weight_kg")
+    )
+    weight_options = []
+    for w in raw_weights:
+        val_str = format(w.normalize(), "f")
+        if "." in val_str:
+            val_str = val_str.rstrip("0").rstrip(".")
+        if w < Decimal("1"):
+            grams = int(w * 1000)
+            label = f"{grams} g / ml"
+        else:
+            label = f"{val_str} kg / lít"
+        weight_options.append({"value": val_str, "label": label})
+
+    products = products.order_by("category__code", "name")
+    total_count = products.count()
+    paginator = Paginator(products, 24)
+    page_obj = paginator.get_page(request.GET.get("trang"))
 
     product_cards = []
-    for p in products:
+    for p in page_obj.object_list:
         tiers = get_sorted_tiers(p)
         product_cards.append(
             {
@@ -57,13 +90,20 @@ def product_list_view(request):
             }
         )
 
+    query_params = request.GET.copy()
+    query_params.pop("trang", None)
+
     return render(
         request,
         "catalog/product_list.html",
         {
             "product_cards": product_cards,
+            "page_obj": page_obj,
+            "total_count": total_count,
+            "query_string": query_params.urlencode(),
             "categories": categories,
             "vendors": vendors,
+            "weight_options": weight_options,
             "active_category": active_category,
             "filters": {
                 "q": q,
@@ -88,7 +128,7 @@ def product_detail_view(request, slug: str):
     initial_pricing = calculate_tier_pricing(product, 1)
     open_campaigns = GroupBuyCampaign.objects.filter(
         product=product,
-        status__in=[GroupBuyCampaign.STATUS_OPEN, GroupBuyCampaign.STATUS_CONFIRMING],
+        status__in=[GroupBuyCampaign.STATUS_OPEN, GroupBuyCampaign.STATUS_CONFIRMING], deadline__gte=timezone.now(),
     ).order_by("deadline")
 
     return render(
@@ -104,19 +144,20 @@ def product_detail_view(request, slug: str):
 
 
 def compare_products_view(request):
-    """So sánh hai bao cùng quy cách (mặc định 25 kg) giữa các nhà bán."""
-    all_25kg = list(
-        Product.objects.filter(is_active=True, vendor__is_approved=True, bag_weight_kg=25)
+    """So sánh hai sản phẩm vật tư nông nghiệp (ưu tiên mặc định hai bao 25 kg cùng quy cách)."""
+    all_products = list(
+        Product.objects.filter(is_active=True, vendor__is_approved=True)
         .select_related("vendor", "category")
         .prefetch_related("price_tiers")
-        .order_by("id")
+        .order_by("category__code", "id")
     )
+    default_pool = [p for p in all_products if p.bag_weight_kg == Decimal("25")] or all_products
     left_id = request.GET.get("left")
     right_id = request.GET.get("right")
 
-    left_product = next((p for p in all_25kg if str(p.id) == left_id), all_25kg[0] if all_25kg else None)
-    default_right = all_25kg[1] if len(all_25kg) > 1 else left_product
-    right_product = next((p for p in all_25kg if str(p.id) == right_id), default_right)
+    left_product = next((p for p in all_products if str(p.id) == left_id), default_pool[0] if default_pool else None)
+    default_right = default_pool[1] if len(default_pool) > 1 else left_product
+    right_product = next((p for p in all_products if str(p.id) == right_id), default_right)
 
     def summarize(prod):
         if not prod:
@@ -134,7 +175,7 @@ def compare_products_view(request):
         request,
         "catalog/compare.html",
         {
-            "all_25kg": all_25kg,
+            "all_25kg": all_products,
             "left": summarize(left_product),
             "right": summarize(right_product),
         },

@@ -28,8 +28,9 @@ def _resolve_coupon(coupon_code: str, total_subtotal: int) -> tuple[Coupon | Non
         raise CheckoutError(f"Mã giảm giá '{code}' không tồn tại hoặc đã ngừng áp dụng.") from exc
     discount = coupon.calculate_discount(total_subtotal)
     if discount <= 0:
+        min_fmt = f"{coupon.min_order_amount:,}".replace(",", ".")
         raise CheckoutError(
-            f"Mã '{coupon.code}' yêu cầu tổng tiền hàng tối thiểu {coupon.min_order_amount:,}đ."
+            f"Mã '{coupon.code}' yêu cầu tổng tiền hàng tối thiểu {min_fmt}đ."
         )
     return coupon, discount
 
@@ -205,9 +206,11 @@ def reconcile_simulated_payment(
         result = PaymentTransaction.RESULT_MISMATCHED
         locked_order.payment_status = Order.PAY_MISMATCHED
         locked_order.save(update_fields=["payment_status", "updated_at"])
+        exp_fmt = f"{locked_order.total_amount:,}".replace(",", ".")
+        rec_fmt = f"{int(received_amount):,}".replace(",", ".")
         default_note = (
-            f"Sai lệch đối soát (kỳ vọng {locked_order.total_amount:,}đ với mã "
-            f"{locked_order.order_code}; nhận {int(received_amount):,}đ với mã {ref_clean}). "
+            f"Sai lệch đối soát (kỳ vọng {exp_fmt}đ với mã "
+            f"{locked_order.order_code}; nhận {rec_fmt}đ với mã {ref_clean}). "
             f"Giữ trạng thái chờ kiểm tra."
         )
 

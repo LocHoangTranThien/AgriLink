@@ -299,3 +299,144 @@ class AgriLinkEndToEndTests(TestCase):
             reverse("orders:rfq_list"),
         ]:
             self.assertEqual(client.get(url).status_code, 200, f"Failed on {url}")
+
+    def test_thousand_grouping_deadline_filter_and_expired_campaign_detail(self):
+        client = Client()
+        home = client.get(reverse("pages:home"))
+        self.assertEqual(home.status_code, 200)
+        self.assertContains(home, "265.000đ")
+        self.assertContains(home, "300.000đ")
+        self.assertContains(home, "brand-mark")
+        self.assertContains(home, "GOM-HTX-TANPHU-01")
+        self.assertNotContains(home, "GOM-HTX-DAUHOI-90")
+
+        guide = client.get(reverse("pages:guide_group_buy"))
+        self.assertContains(guide, "GOM-HTX-TANPHU-01")
+        self.assertNotContains(guide, "GOM-HTX-DAUHOI-90")
+
+        expired = client.get(reverse("groupbuy:campaign_detail", args=["gom-phan-huu-co-phu-sa-htx-dau-hoi-90"]))
+        self.assertEqual(expired.status_code, 200)
+        self.assertContains(expired, "Đã qua hạn đăng ký")
+        self.assertNotContains(expired, "Đang mở đăng ký")
+        self.assertNotContains(expired, 'id="group-qty"')
+
+    def test_checkout_preview_mode_and_simulated_qr_display(self):
+        buyer = User.objects.get(username="buyer_an")
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        p_phusa = Product.objects.get(sku="PBHC-25-PHUSA")
+        cart, _ = Cart.objects.get_or_create(user=buyer)
+        cart.items.all().delete()
+        CartItem.objects.create(cart=cart, product=p_xanh, quantity=10)  # 2.850.000
+        CartItem.objects.create(cart=cart, product=p_phusa, quantity=3)  # 930.000
+
+        client = Client()
+        self.assertTrue(client.login(username="buyer_an", password="Buyer@123"))
+
+        payload = {
+            "receiver_name": "Nguyễn Văn An",
+            "receiver_phone": "0911222333",
+            "delivery_mode": Order.DELIVERY_HTX,
+            "delivery_address": "Kho HTX Tân Phú",
+            "payment_method": Order.PAYMENT_TRANSFER,
+            "coupon_code": "HTX20K",
+            "note": "",
+            "idempotency_key": "KEY-PREVIEW-3790K",
+        }
+        # Preview mode does not create any orders
+        preview_resp = client.post(reverse("orders:checkout"), {**payload, "preview": "1"})
+        self.assertEqual(preview_resp.status_code, 200)
+        self.assertContains(preview_resp, "3.790.000đ")
+        self.assertContains(preview_resp, "30.000đ")
+        self.assertEqual(Order.objects.filter(buyer=buyer).count(), 0)
+
+        # Confirm checkout creates 2 vendor orders totaling 3.790.000d
+        submit_resp = client.post(reverse("orders:checkout"), payload)
+        self.assertEqual(submit_resp.status_code, 302)
+        orders = list(Order.objects.filter(buyer=buyer))
+        self.assertEqual(len(orders), 2)
+        self.assertEqual(sum(o.total_amount for o in orders), 3790000)
+
+        # Simulated QR displays on unpaid bank_transfer order detail and payment test console
+        detail_resp = client.get(reverse("orders:order_detail", args=[orders[0].order_code]))
+        self.assertContains(detail_resp, "data-sim-qr=")
+        self.assertContains(detail_resp, "QR mô phỏng")
+
+        pay_resp = client.get(reverse("orders:payment_test_order", args=[orders[0].order_code]))
+        self.assertContains(pay_resp, "data-sim-qr=")
+
+    def test_out_of_stock_product_detail_state(self):
+        Product.objects.filter(sku="VS-25-PHUSA").update(stock=0)
+        client = Client()
+        resp = client.get(reverse("catalog:product_detail", args=["che-pham-cai-tao-dat-vi-sinh-phu-sa-25kg"]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Đã hết hàng")
+        self.assertContains(resp, "Hỏi giá / Đặt trước")
+        self.assertNotContains(resp, ">Chọn số bao<")
+
+
+class ImportCatalogDatasetTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("import_catalog", skip_images=True)
+
+    def test_import_catalog_counts_and_idempotency(self):
+        self.assertEqual(Category.objects.count(), 12)
+        self.assertEqual(Vendor.objects.filter(is_approved=True).count(), 17)
+        self.assertEqual(Product.objects.filter(is_active=True).count(), 75)
+        self.assertEqual(PriceTier.objects.count(), 225)
+        self.assertEqual(GroupBuyCampaign.objects.count(), 4)
+
+        # Re-running import_catalog must remain idempotent
+        call_command("import_catalog", skip_images=True)
+        self.assertEqual(Category.objects.count(), 12)
+        self.assertEqual(Vendor.objects.filter(is_approved=True).count(), 17)
+        self.assertEqual(Product.objects.filter(is_active=True).count(), 75)
+        self.assertEqual(PriceTier.objects.count(), 225)
+
+    def test_decimal_weights_filters_pagination_and_3_vendor_split(self):
+        client = Client()
+        # Filter 5g seed pack (0.005 kg) and 50kg inorganic fertilizer
+        r_5g = client.get(reverse("catalog:product_list"), {"quy_cach": "0.005"})
+        self.assertEqual(r_5g.status_code, 200)
+        self.assertContains(r_5g, "Tên Lửa 108")
+        self.assertContains(r_5g, "gói 5 g")
+
+        r_50kg = client.get(reverse("catalog:product_list"), {"quy_cach": "50"})
+        self.assertEqual(r_50kg.status_code, 200)
+        self.assertContains(r_50kg, "Đầu Trâu 20-20-15+TE")
+
+        # Pagination covers all 75 products (24 per page -> 4 pages)
+        r_p4 = client.get(reverse("catalog:product_list"), {"trang": "4"})
+        self.assertEqual(r_p4.status_code, 200)
+        self.assertContains(r_p4, "Trang <strong>4</strong> / 4")
+
+        # Home shows active real campaigns and hides expired GOM-HTX-CAMAU-90
+        home = client.get(reverse("pages:home"))
+        self.assertContains(home, "GOM-HTX-DAUTRAU-01")
+        self.assertNotContains(home, "GOM-HTX-CAMAU-90")
+        self.assertContains(home, "12 nhóm · 17 nhà sản xuất")
+
+        # 3-vendor mixed cart (Bình Điền + Điền Trang + Vinaseed) splits into 3 orders
+        buyer = User.objects.get(username="buyer_an")
+        cart, _ = Cart.objects.get_or_create(user=buyer)
+        cart.items.all().delete()
+        CartItem.objects.create(cart=cart, product=Product.objects.get(slug="npk-dau-trau-20-20-15-te-50kg"), quantity=10)
+        CartItem.objects.create(cart=cart, product=Product.objects.get(slug="trichoderma-dien-trang-dt02-1kg"), quantity=5)
+        CartItem.objects.create(cart=cart, product=Product.objects.get(slug="hat-giong-lua-dai-thom-8-vinaseed-20kg"), quantity=2)
+
+        self.assertTrue(client.login(username="buyer_an", password="Buyer@123"))
+        resp = client.post(
+            reverse("orders:checkout"),
+            {
+                "receiver_name": "Nguyễn Văn An",
+                "receiver_phone": "0911222333",
+                "delivery_mode": Order.DELIVERY_HTX,
+                "delivery_address": "Kho HTX Tân Phú",
+                "payment_method": Order.PAYMENT_COD,
+                "coupon_code": "HTX20K",
+                "note": "Đơn hỗn hợp 3 nhà sản xuất",
+                "idempotency_key": "KEY-3-VENDOR-REAL",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Order.objects.filter(buyer=buyer).count(), 3)

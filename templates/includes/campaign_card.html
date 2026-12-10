@@ -1,0 +1,12 @@
+{% load humanize %}
+<article class="harvest-card">
+  <div class="campaign-id"><span class="state-pill">{% if c.is_expired_by_time and not c.is_closed %}Đã qua hạn đăng ký{% else %}{{ c.get_status_display }}{% endif %}</span><span>{{ c.code }}</span></div>
+  <h3><a href="{% url 'groupbuy:campaign_detail' c.slug %}">{{ c.title }}</a></h3>
+  <p class="pickup">{{ c.pickup_point }} · {{ c.vendor.name }}</p>
+  <div class="campaign-price">{{ c.group_unit_price|intcomma }}đ <small>/ bao</small></div>
+  <p>Phí nhận tại HTX <strong>{{ c.shipping_fee_per_household|intcomma }}đ/hộ</strong></p>
+  <div class="meter"><progress value="{{ c.registered_qty }}" max="{{ c.min_threshold_qty }}" aria-label="Tiến độ đăng ký"></progress>
+    <strong>{{ c.registered_qty }}/{{ c.min_threshold_qty }} bao</strong></div>
+  <p>{% if c.is_closed or c.is_expired_by_time %}Đã đóng đăng ký{% elif c.remaining_to_threshold %}Còn thiếu <b>{{ c.remaining_to_threshold }} bao</b>{% else %}Đã đủ số bao để xác nhận{% endif %} · {{ c.confirmed_qty }} bao đã xác nhận</p>
+  <div class="campaign-foot"><span>Hạn chốt<br><strong>{{ c.deadline|date:"H:i · d/m/Y" }}</strong></span><a class="btn btn-agri" href="{% url 'groupbuy:campaign_detail' c.slug %}">Xem đợt gom →</a></div>
+</article>

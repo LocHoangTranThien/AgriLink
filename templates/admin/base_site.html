@@ -1,0 +1,6 @@
+{% extends "admin/base.html" %}{% load static %}
+{% block title %}{{ title }} | Quản trị AgriLink{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+:root,html[data-theme="light"] { --primary:#1b6b3a; --secondary:#14532d; --header-bg:#14532d; --header-color:white; --header-link-color:white; --header-branding-color:white; --body-bg:#f5f6f1; --link-fg:#0058b3; --default-button-bg:#1b6b3a; }
+</style>{% endblock %}
+{% block branding %}<div id="site-name"><a href="{% url 'admin:index' %}">AgriLink · Quản trị sàn</a></div>{% endblock %}

@@ -257,7 +257,7 @@ class Command(BaseCommand):
                 "stock": 320,
                 "base_price": 260000,
                 "shipping_fee_per_order": 55000,
-                "image_url": "/static/img/bag-organic-green.svg",
+                "image_url": "/static/img/bag-soil-teal.svg",
                 "image_alt": "Chế phẩm Cải tạo đất Vi sinh Phù Sa bao 25 kg",
                 "meta_title": "Chế phẩm cải tạo đất Vi sinh Phù Sa 25 kg | AgriLink",
                 "meta_description": "Hỗ trợ nâng pH đất phèn, giải độc hữu cơ với giá sỉ theo bậc minh bạch.",

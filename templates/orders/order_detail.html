@@ -21,12 +21,15 @@
   </div>
 </div>
 
+<section class="sheet tracking mb-3"><h2>Tiến trình giao hàng</h2>
+{% if order.order_status == 'cancelled' %}<p class="state-pill">Đơn đã hủy</p>{% else %}
+<ol>{% for key,label in order.ORDER_STATUS_CHOICES %}{% if key != 'cancelled' %}<li {% if order.order_status == key %}aria-current="step"{% endif %}>{{ label }}{% if order.order_status == key %}<strong> · Hiện tại</strong>{% endif %}</li>{% endif %}{% endfor %}</ol>{% endif %}</section>
 <div class="row g-4">
   <div class="col-lg-8">
     <div class="card card-agri bg-white p-3 mb-3">
       <h2 class="h5 fw-bold mb-3">Chi tiết mặt hàng (lưu đơn giá tại thời điểm chốt)</h2>
       <div class="table-responsive">
-        <table class="table align-middle mb-0">
+        <table class="table align-middle mb-0 table-scroll">
           <thead class="table-light">
             <tr>
               <th>SKU</th>
@@ -50,25 +53,28 @@
         </table>
       </div>
       <div class="border-top pt-3 mt-3 small">
-        <div class="d-flex justify-content-between"><span>Tiền hàng:</span><span>{{ order.subtotal_amount|intcomma }}đ</span></div>
-        <div class="d-flex justify-content-between"><span>Phí giao ({{ order.get_delivery_mode_display }}):</span><span>{{ order.shipping_fee|intcomma }}đ</span></div>
-        <div class="d-flex justify-content-between"><span>Giảm giá {% if order.coupon_code %}({{ order.coupon_code }}){% endif %}:</span><span>-{{ order.discount_amount|intcomma }}đ</span></div>
-        <div class="d-flex justify-content-between fs-5 fw-bold text-agri mt-1"><span>Tổng phải trả:</span><span>{{ order.total_amount|intcomma }}đ</span></div>
-        <div class="d-flex justify-content-between text-muted mt-1">
+        <div class="d-flex justify-content-between gap-2"><span>Tiền hàng:</span><span class="text-nowrap">{{ order.subtotal_amount|intcomma }}đ</span></div>
+        <div class="d-flex justify-content-between gap-2"><span>Phí giao ({{ order.get_delivery_mode_display }}):</span><span class="text-nowrap">{{ order.shipping_fee|intcomma }}đ</span></div>
+        <div class="d-flex justify-content-between gap-2"><span>Giảm giá {% if order.coupon_code %}({{ order.coupon_code }}){% endif %}:</span><span class="text-nowrap">-{{ order.discount_amount|intcomma }}đ</span></div>
+        <div class="d-flex justify-content-between gap-2 fs-5 fw-bold text-agri mt-1"><span>Tổng phải trả:</span><span class="text-nowrap">{{ order.total_amount|intcomma }}đ</span></div>
+        <div class="d-flex justify-content-between gap-2 text-muted mt-1">
           <span>Chi phí thực trả mỗi bao (kể cả ship - giảm giá):</span>
-          <strong>{{ order.cost_per_bag|intcomma }}đ/bao</strong>
+          <strong class="text-nowrap">{{ order.cost_per_bag|intcomma }}đ/bao</strong>
         </div>
-        <div class="d-flex justify-content-between text-muted">
+        <div class="d-flex justify-content-between gap-2 text-muted">
           <span>Hoa hồng dự kiến sàn ({{ order.commission_rate }}% khi hoàn tất):</span>
-          <span>{{ order.commission_amount|intcomma }}đ</span>
+          <span class="text-nowrap">{{ order.commission_amount|intcomma }}đ</span>
         </div>
       </div>
     </div>
 
     <div class="card card-agri bg-white p-3">
-      <h2 class="h6 fw-bold mb-2">Lịch sử đối soát thanh toán thử (M09)</h2>
+      <h2 class="h6 fw-bold mb-2">Lịch sử đối soát thanh toán thử</h2>
+      {% if order.payment_method == 'bank_transfer' and order.payment_status != 'paid' %}
+        {% include "includes/payment_qr_box.html" with qr_order=order %}
+      {% endif %}
       <div class="table-responsive">
-        <table class="table table-sm mb-0">
+        <table class="table table-sm mb-0 table-scroll">
           <thead class="table-light">
             <tr>
               <th>Mã sự kiện</th>
@@ -138,6 +144,7 @@
 
     <div class="card card-agri bg-white p-3">
       <h2 class="h6 fw-bold mb-2">Cần hỗ trợ hoặc khiếu nại?</h2>
+      {% if order.vendor.phone %}<a class="btn btn-outline-primary mb-2" href="tel:{{ order.vendor.phone }}">Gọi nhà sản xuất · {{ order.vendor.phone }}</a>{% endif %}
       <p class="small text-muted mb-2">Nếu giao thiếu bao, rách bao hoặc lệch tiền, gửi yêu cầu kèm mã đơn <code>{{ order.order_code }}</code>.</p>
       <a href="{% url 'pages:policies' %}?order_code={{ order.order_code }}#khieu-nai" class="btn btn-sm btn-outline-danger w-100">Gửi khiếu nại cho đơn này</a>
     </div>

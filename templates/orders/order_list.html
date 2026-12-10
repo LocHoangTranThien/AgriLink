@@ -5,9 +5,9 @@
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h3 fw-bold text-agri mb-0">Lịch sử & Theo dõi đơn hàng</h1>
+  <h1 class="h3 fw-bold text-agri mb-0">Đơn của tôi</h1>
   <form method="get" class="d-flex gap-2">
-    <input type="text" name="ma_don" value="{{ lookup_code }}" class="form-control" placeholder="Tìm theo mã đơn AGL-...">
+    <input aria-label="Tra cứu theo mã đơn" type="text" name="ma_don" value="{{ lookup_code }}" class="form-control" placeholder="Tìm theo mã đơn AGL-...">
     <button type="submit" class="btn btn-agri">Tra cứu</button>
     {% if lookup_code %}<a href="{% url 'orders:order_list' %}" class="btn btn-outline-secondary">Tất cả</a>{% endif %}
   </form>
@@ -15,7 +15,7 @@
 
 <div class="card card-agri bg-white p-3">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 table-scroll">
       <thead class="table-light">
         <tr>
           <th>Mã đơn</th>

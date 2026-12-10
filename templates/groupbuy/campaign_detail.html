@@ -13,17 +13,18 @@
   </ol>
 </nav>
 
-{# Mobile-first priority card (M13): giá nhóm, số bao còn thiếu, hạn chốt, điểm nhận và nút tham gia #}
-<div class="card card-agri bg-white p-4 mb-4 border-success">
+{# Mobile-first priority card: giá nhóm, số bao còn thiếu, hạn chốt, điểm nhận và nút tham gia #}
+<div class="card card-agri bg-white p-4 mb-4 campaign-lead">
   <div class="row g-4 align-items-center">
     <div class="col-lg-7">
       <div class="d-flex flex-wrap gap-2 mb-2">
         <span class="badge bg-agri-soft text-agri">{{ campaign.code }}</span>
-        <span class="badge {% if campaign.status == 'confirming' %}bg-success{% elif campaign.status == 'open' %}bg-primary{% elif campaign.status == 'closed_success' %}bg-dark{% else %}bg-secondary{% endif %}">
-          {{ campaign.get_status_display }}
+        <span class="badge {% if campaign.is_expired_by_time and not campaign.is_closed %}bg-secondary{% elif campaign.status == 'confirming' %}bg-success{% elif campaign.status == 'open' %}bg-primary{% elif campaign.status == 'closed_success' %}bg-dark{% else %}bg-secondary{% endif %}">
+          {% if campaign.is_expired_by_time and not campaign.is_closed %}Đã qua hạn đăng ký{% else %}{{ campaign.get_status_display }}{% endif %}
         </span>
       </div>
       <h1 class="h3 fw-bold mb-2">{{ campaign.title }}</h1>
+      <div class="campaign-product"><img src="{{ campaign.product.get_display_image_url }}" width="100" height="80" alt="{{ campaign.product.get_effective_alt }}"><div><strong>{{ campaign.product.unit_label }}</strong><span>{{ campaign.product.origin }}</span>{% if campaign.vendor.is_approved %}<span>✓ Gian hàng đã duyệt</span>{% endif %}</div></div>
       <div class="row g-2 small mb-3">
         <div class="col-sm-6"><strong>Sản phẩm:</strong> <a href="{% url 'catalog:product_detail' campaign.product.slug %}">{{ campaign.product.name }} ({{ campaign.product.unit_label }})</a></div>
         <div class="col-sm-6"><strong>Nhà sản xuất:</strong> {{ campaign.vendor.name }} (tồn {{ campaign.product.stock }} bao)</div>
@@ -32,7 +33,7 @@
       </div>
 
       <div class="p-3 rounded bg-light">
-        <div class="d-flex justify-content-between mb-1">
+        <div class="d-flex flex-wrap justify-content-between gap-1 mb-1">
           <span>Số bao đã đăng ký: <strong>{{ campaign.registered_qty }} / {{ campaign.min_threshold_qty }} bao</strong></span>
           {% if campaign.remaining_to_threshold > 0 %}
             <span class="text-danger fw-bold">Còn thiếu {{ campaign.remaining_to_threshold }} bao</span>
@@ -43,7 +44,7 @@
         <div class="progress mb-2" style="height: 12px;">
           <div class="progress-bar bg-success" style="width: {{ campaign.progress_percent }}%;"></div>
         </div>
-        <div class="d-flex justify-content-between small text-muted">
+        <div class="d-flex flex-wrap justify-content-between gap-1 small text-muted">
           <span>Số bao ĐÃ XÁC NHẬN chốt: <strong>{{ campaign.confirmed_qty }} / {{ campaign.min_threshold_qty }} bao</strong></span>
           <span>({{ campaign.confirm_progress_percent }}%)</span>
         </div>
@@ -51,53 +52,58 @@
     </div>
 
     <div class="col-lg-5">
-      <div class="p-3 rounded bg-agri-soft border border-success-subtle">
+      <div class="group-order" id="group-order">
         <div class="small text-muted">Giá nhóm ưu đãi</div>
-        <div class="fs-2 fw-bold text-agri">{{ campaign.group_unit_price|intcomma }}đ<span class="fs-6 fw-normal text-dark">/bao 25 kg</span></div>
+        <div class="fs-2 fw-bold text-agri">{{ campaign.group_unit_price|intcomma }}đ<span class="fs-6 fw-normal text-dark">/{{ campaign.product.unit_label }}</span></div>
         <div class="small mb-3">Phí giao tập kết tại HTX: <strong>{{ campaign.shipping_fee_per_household|intcomma }}đ/hộ</strong> · Thu tiền sau khi chốt</div>
 
         {% if user.is_authenticated %}
-          {% if not campaign.is_closed %}
-            <form method="post" action="{% url 'groupbuy:participate' campaign.slug %}" class="mb-2">
+          {% if not campaign.is_closed and not campaign.is_expired_by_time %}
+            <form method="post" action="{% url 'groupbuy:participate' campaign.slug %}" class="mb-2" {% if my_participation.is_confirmed %}data-confirm="Cập nhật số bao sẽ bỏ xác nhận hiện tại. Bạn muốn tiếp tục?"{% endif %}>
               {% csrf_token %}
               <label for="group-qty" class="form-label small fw-semibold">
                 {% if my_participation %}Cập nhật số bao của hộ bạn (hiện ghi {{ my_participation.registered_qty }} bao){% else %}Nhập số bao muốn góp{% endif %}
               </label>
-              <div class="input-group">
-                <input id="group-qty" type="number" name="quantity" min="1" value="{{ my_participation.registered_qty|default:5 }}" class="form-control form-control-lg fw-bold">
-                <button type="submit" class="btn btn-agri fw-semibold">
+              <div class="stepper" data-stepper><button type="button" data-step="-1" aria-label="Giảm một bao">−</button>
+                <input id="group-qty" type="number" name="quantity" min="1" value="{{ my_participation.registered_qty|default:5 }}" class="form-control" inputmode="numeric" required data-group-price="{{ campaign.group_unit_price }}" data-fee="{{ campaign.shipping_fee_per_household }}">
+                <button type="button" data-step="1" aria-label="Tăng một bao">+</button></div>
+              <div class="presets"><button type="button" data-set="3">3 bao</button><button type="button" data-set="5">5 bao</button><button type="button" data-set="10">10 bao</button></div>
+              <p id="group-estimate" aria-live="polite"></p><div>
+                <button type="submit" class="btn btn-commit fw-semibold">
                   {% if my_participation %}Cập nhật số bao{% else %}Tham gia góp bao{% endif %}
                 </button>
               </div>
             </form>
 
             {% if campaign.status == 'confirming' and my_participation %}
-              <form method="post" action="{% url 'groupbuy:confirm' campaign.slug %}" class="mt-2">
+              <form method="post" action="{% url 'groupbuy:confirm' campaign.slug %}" class="mt-2" data-confirm="Xác nhận chốt {{ my_participation.registered_qty }} bao cho hộ của bạn?">
                 {% csrf_token %}
                 {% if my_participation.is_confirmed %}
                   <button type="button" class="btn btn-success btn-lg-mobile w-100 fw-semibold" disabled>
                     ✓ Đã xác nhận {{ my_participation.confirmed_qty }} bao
                   </button>
                 {% else %}
-                  <button type="submit" class="btn btn-warning btn-lg-mobile w-100 text-dark fw-bold">
+                  <button type="submit" class="btn btn-commit w-100">
                     Xác nhận chốt {{ my_participation.registered_qty }} bao ngay
                   </button>
                 {% endif %}
               </form>
             {% endif %}
           {% else %}
-            <div class="alert alert-secondary mb-0 small">Đợt gom đã đóng với trạng thái: <strong>{{ campaign.get_status_display }}</strong>.</div>
+            <div class="alert alert-secondary mb-0 small">Đã dừng nhận đăng ký · <strong>{% if campaign.is_expired_by_time and not campaign.is_closed %}Đã qua hạn đăng ký (chưa chốt tạo đơn){% else %}{{ campaign.get_status_display }}{% endif %}</strong>.</div>
           {% endif %}
-        {% else %}
+        {% elif not campaign.is_closed and not campaign.is_expired_by_time %}
           <a href="{% url 'accounts:login' %}?next={{ request.path }}" class="btn btn-agri btn-lg-mobile w-100 fw-semibold">
             Đăng nhập để đăng ký góp bao
           </a>
+        {% else %}<p>Đã dừng nhận đăng ký.</p>
         {% endif %}
       </div>
     </div>
   </div>
 </div>
 
+{% if campaign.vendor.phone %}<a class="btn btn-outline-primary mb-3" href="tel:{{ campaign.vendor.phone }}">Gọi nhà sản xuất · {{ campaign.vendor.phone }}</a>{% endif %}
 {% if is_owner_seller or user.is_platform_admin %}
   <div class="card card-agri bg-white p-3 mb-4 border-primary">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -109,12 +115,12 @@
       </div>
       {% if not campaign.is_closed %}
         <div class="d-flex gap-2">
-          <form method="post" action="{% url 'groupbuy:close_campaign' campaign.slug %}">
+          <form method="post" action="{% url 'groupbuy:close_campaign' campaign.slug %}" data-confirm="Bạn muốn đóng đợt gom này?">
             {% csrf_token %}
             <input type="hidden" name="action" value="close">
             <button type="submit" class="btn btn-success btn-sm fw-semibold">Chốt đợt & Tạo đơn HTX</button>
           </form>
-          <form method="post" action="{% url 'groupbuy:close_campaign' campaign.slug %}">
+          <form method="post" action="{% url 'groupbuy:close_campaign' campaign.slug %}" data-confirm="Bạn muốn đóng đợt gom này?">
             {% csrf_token %}
             <input type="hidden" name="action" value="expire">
             <button type="submit" class="btn btn-outline-danger btn-sm">Đóng hết hạn (không tạo đơn)</button>
@@ -128,9 +134,9 @@
 {% endif %}
 
 <div class="card card-agri bg-white p-3">
-  <h2 class="h5 fw-bold mb-3">Danh sách hộ đã đăng ký & xác nhận (M10–M11)</h2>
+  <h2 class="h5 fw-bold mb-3">Danh sách hộ đã đăng ký & xác nhận</h2>
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 table-scroll">
       <thead class="table-light">
         <tr>
           <th>Hộ / HTX tham gia</th>
@@ -169,3 +175,5 @@
   </div>
 </div>
 {% endblock %}
+
+{% block mobile_action %}<nav class="action-dock" aria-label="Đợt gom"><a href="{% url 'groupbuy:campaign_list' %}">‹ Các đợt gom</a><a href="#group-order" class="btn btn-commit">{% if campaign.is_closed or campaign.is_expired_by_time %}Xem kết quả{% else %}Xem phần góp bao{% endif %}</a></nav>{% endblock %}

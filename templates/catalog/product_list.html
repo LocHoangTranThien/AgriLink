@@ -8,15 +8,15 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <div>
     <h1 class="h3 fw-bold text-agri mb-1">
-      {% if active_category %}{{ active_category.name }}{% else %}Danh mục vật tư nông nghiệp & Bậc giá sỉ{% endif %}
+      {% if active_category %}{{ active_category.name }}{% else %}Danh mục vật tư nông nghiệp{% endif %}
     </h1>
-    <p class="text-muted mb-0">Mua trực tiếp từ nhà sản xuất, tự động giảm đơn giá theo số lượng bao.</p>
+    <p class="text-muted mb-0">Mua trực tiếp từ nhà sản xuất, tự động giảm đơn giá theo số lượng ({{ total_count }} sản phẩm).</p>
   </div>
-  <a href="{% url 'catalog:compare' %}" class="btn btn-outline-success fw-semibold">So sánh 2 bao 25 kg</a>
+  <a href="{% url 'catalog:compare' %}" class="btn btn-outline-success fw-semibold">So sánh 2 sản phẩm</a>
 </div>
 
 <form method="get" class="card card-agri p-3 bg-white mb-4">
-  <div class="row g-2 align-items-end">
+  <div class="filters">
     <div class="col-md-4">
       <label class="form-label small fw-semibold" for="filter-q">Từ khóa sản phẩm / nguồn gốc</label>
       <input id="filter-q" type="text" name="q" value="{{ filters.q }}" class="form-control" placeholder="VD: phân hữu cơ, 25 kg, Cần Thơ...">
@@ -40,10 +40,12 @@
       </select>
     </div>
     <div class="col-md-1">
-      <label class="form-label small fw-semibold" for="filter-weight">Bao (kg)</label>
+      <label class="form-label small fw-semibold" for="filter-weight">Quy cách</label>
       <select id="filter-weight" name="quy_cach" class="form-select">
         <option value="">Tất cả</option>
-        <option value="25" {% if filters.quy_cach == "25" %}selected{% endif %}>25 kg</option>
+        {% for opt in weight_options %}
+          <option value="{{ opt.value }}" {% if filters.quy_cach == opt.value %}selected{% endif %}>{{ opt.label }}</option>
+        {% endfor %}
       </select>
     </div>
     <div class="col-md-2 d-flex gap-2">
@@ -56,29 +58,18 @@
 </form>
 
 {% if product_cards %}
-  <div class="row g-4">
-    {% for card in product_cards %}
-      <div class="col-md-6 col-lg-3">
-        <div class="card card-agri h-100 bg-white">
-          <img src="{{ card.product.image_url|default:'/static/img/bag-organic-green.svg' }}" alt="{{ card.product.get_effective_alt }}" class="product-thumb p-2">
-          <div class="card-body d-flex flex-column">
-            <span class="badge bg-agri-soft text-agri align-self-start mb-2">{{ card.product.vendor.name }}</span>
-            <h2 class="h6 fw-bold mb-1">
-              <a href="{% url 'catalog:product_detail' card.product.slug %}" class="text-decoration-none text-dark">{{ card.product.name }}</a>
-            </h2>
-            <div class="small text-muted mb-2">{{ card.product.unit_label }} · Còn {{ card.product.stock }} bao</div>
-            <div class="mb-2">
-              <div class="fw-bold text-agri fs-5">{{ card.min_price|intcomma }}đ – {{ card.max_price|intcomma }}đ<span class="fs-6 fw-normal text-muted">/bao</span></div>
-              <div class="small text-muted">Nguồn gốc: {{ card.product.origin|truncatechars:55 }}</div>
-            </div>
-            <div class="mt-auto pt-2 d-grid gap-2">
-              <a href="{% url 'catalog:product_detail' card.product.slug %}" class="btn btn-agri btn-sm fw-semibold">Xem bậc giá & Đặt mua</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    {% endfor %}
-  </div>
+  <div class="supply-grid">{% for card in product_cards %}{% include "includes/product_card.html" %}{% endfor %}</div>
+  {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="pager" aria-label="Phân trang danh mục">
+      {% if page_obj.has_previous %}
+        <a class="btn btn-outline-success" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}trang={{ page_obj.previous_page_number }}">‹ Trang trước</a>
+      {% endif %}
+      <span>Trang <strong>{{ page_obj.number }}</strong> / {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a class="btn btn-outline-success" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}trang={{ page_obj.next_page_number }}">Trang sau ›</a>
+      {% endif %}
+    </nav>
+  {% endif %}
 {% else %}
   <div class="card card-agri bg-white p-5 text-center">
     <h2 class="h5 fw-bold mb-2">Không tìm thấy sản phẩm phù hợp với bộ lọc hiện tại</h2>

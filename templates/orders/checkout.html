@@ -1,101 +1,27 @@
-{% extends "base.html" %}
-{% load humanize %}
-
-{% block title %}Xác nhận đặt hàng & Tách đơn | AgriLink{% endblock %}
-
-{% block content %}
-<h1 class="h3 fw-bold text-agri mb-3">Xác nhận đơn hàng</h1>
-
-<div class="row g-4">
-  <div class="col-lg-7">
-    <div class="card card-agri bg-white p-4">
-      <h2 class="h5 fw-bold mb-3">Thông tin nhận hàng & Thanh toán</h2>
-      <form method="post" id="checkout-form">
-        {% csrf_token %}
-        {{ form.idempotency_key }}
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="{{ form.receiver_name.id_for_label }}">{{ form.receiver_name.label }}</label>
-            {{ form.receiver_name }}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="{{ form.receiver_phone.id_for_label }}">{{ form.receiver_phone.label }}</label>
-            {{ form.receiver_phone }}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="{{ form.delivery_mode.id_for_label }}">{{ form.delivery_mode.label }}</label>
-            {{ form.delivery_mode }}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="{{ form.payment_method.id_for_label }}">{{ form.payment_method.label }}</label>
-            {{ form.payment_method }}
-          </div>
-          <div class="col-12">
-            <label class="form-label fw-semibold" for="{{ form.delivery_address.id_for_label }}">{{ form.delivery_address.label }}</label>
-            {{ form.delivery_address }}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="{{ form.coupon_code.id_for_label }}">{{ form.coupon_code.label }}</label>
-            {{ form.coupon_code }}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="{{ form.note.id_for_label }}">{{ form.note.label }}</label>
-            {{ form.note }}
-          </div>
-        </div>
-        {% if active_coupons %}
-          <div class="small text-muted mt-2">
-            Mã mẫu đang mở:
-            {% for cp in active_coupons %}
-              <span class="badge bg-light text-dark border me-1">{{ cp.code }}: {{ cp.description }}</span>
-            {% endfor %}
-          </div>
-        {% endif %}
-        <button type="submit" class="btn btn-agri btn-lg-mobile mt-4 px-4 fw-semibold">
-          Xác nhận đặt hàng (khóa tồn kho & tách theo nhà bán)
-        </button>
-      </form>
-    </div>
+{% extends "base.html" %}{% load humanize %}
+{% block title %}Xem lại và chốt đơn | AgriLink{% endblock %}
+{% block content %}<nav class="crumb"><a href="{% url 'orders:cart_detail' %}">‹ Trở về giỏ hàng</a></nav><h1>Xem lại và chốt đơn</h1>
+<div class="checkout-layout"><section class="sheet"><h2>Thông tin nhận hàng</h2>
+  <form id="checkout-form" method="post" data-confirm="Đặt hàng theo thông tin nhận hàng và tổng tiền vừa xem?">{% csrf_token %}{{ form.idempotency_key }}{{ form.non_field_errors }}{{ form.idempotency_key.errors }}
+    {% for field in form.visible_fields %}
+      {% if field.name == 'payment_method' %}
+        <fieldset class="payment-options"><legend>Phương thức thanh toán</legend>{% for option in field %}<label>{{ option.tag }} <span>{{ option.choice_label }}</span></label>{% endfor %}{{ field.errors }}</fieldset>
+      {% else %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if field.name == 'coupon_code' and coupon_discounts %}<small>Mã đang mở: {{ coupon_discounts.keys|join:", " }}</small>{% endif %}</div>{% endif %}
+    {% endfor %}
+  </form>
+</section>
+<section class="sheet checkout-summary"><h2>Đơn của bạn</h2>
+  {% for vp in vendor_previews %}<section class="vendor-preview"><h3>{{ vp.vendor.name }}</h3>{% for item, price in vp.lines %}
+    <div><span>{{ item.product.name }}<small>{{ item.quantity }} bao × {{ price.unit_price|intcomma }}đ</small></span><strong>{{ price.subtotal|intcomma }}đ</strong></div>{% endfor %}</section>{% endfor %}
+  <div class="receipt" id="checkout-receipt" data-subtotal="{{ overall_subtotal }}" data-door="{{ total_door_shipping }}" data-pickup="{{ total_htx_shipping }}" data-bags="{{ total_bags }}" aria-live="polite">
+    <div><span>Tiền hàng</span><b>{{ overall_subtotal|intcomma }}đ</b></div>
+    <div><span>Phí giao hàng</span><b id="quote-shipping">{{ selected_shipping|intcomma }}đ</b></div>
+    <div><span>Giảm giá</span><b id="quote-discount">−{{ selected_discount|intcomma }}đ</b></div>
+    <div class="receipt-total"><span>Tổng phải trả</span><strong id="quote-total">{{ selected_total|intcomma }}đ</strong></div>
+    <div><span>Bình quân mỗi bao</span><b id="quote-average">{{ average_price|intcomma }}đ</b></div>
   </div>
-
-  <div class="col-lg-5">
-    <div class="card card-agri bg-white p-4">
-      <h2 class="h5 fw-bold mb-3">Tách đơn theo nhà bán ({{ vendor_previews|length }} đơn)</h2>
-      {% for vp in vendor_previews %}
-        <div class="border rounded p-3 mb-3 bg-light">
-          <div class="fw-bold text-agri mb-2">{{ vp.vendor.name }}</div>
-          {% for item, pricing in vp.lines %}
-            <div class="d-flex justify-content-between small mb-1">
-              <span>{{ item.product.name }} x {{ item.quantity }} bao ({{ pricing.unit_price|intcomma }}đ)</span>
-              <strong>{{ pricing.subtotal|intcomma }}đ</strong>
-            </div>
-          {% endfor %}
-          <div class="d-flex justify-content-between small text-muted border-top pt-1 mt-1">
-            <span>Phí giao tận nơi (hoặc 15.000đ nếu nhận tại HTX):</span>
-            <span>{{ vp.door_shipping|intcomma }}đ / 15.000đ</span>
-          </div>
-        </div>
-      {% endfor %}
-
-      <div class="border-top pt-3">
-        <div class="d-flex justify-content-between mb-1">
-          <span>Tổng tiền hàng:</span>
-          <strong>{{ overall_subtotal|intcomma }}đ</strong>
-        </div>
-        <div class="d-flex justify-content-between small text-muted mb-1">
-          <span>Phí giao tận nơi (tất cả đơn):</span>
-          <span>{{ total_door_shipping|intcomma }}đ</span>
-        </div>
-        <div class="d-flex justify-content-between small text-muted mb-2">
-          <span>Phí nếu tập kết tại điểm HTX:</span>
-          <span>{{ total_htx_shipping|intcomma }}đ</span>
-        </div>
-        <div class="d-flex justify-content-between fs-5 fw-bold text-agri">
-          <span>Dự kiến (giao tận nơi):</span>
-          <span>{{ overall_subtotal|add:total_door_shipping|intcomma }}đ</span>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+  <p id="coupon-note" role="status"></p>
+  <noscript><p>Khi đổi cách nhận hàng hoặc mã giảm giá, bấm “Tính lại tổng tiền” trước khi chốt.</p><button class="btn btn-outline-success" name="preview" value="1" form="checkout-form">Tính lại tổng tiền</button></noscript>
+  <button class="btn btn-commit w-100" type="submit" form="checkout-form">Xác nhận đặt hàng</button>
+</section></div>{{ coupon_discounts|json_script:"coupon-discounts" }}
 {% endblock %}

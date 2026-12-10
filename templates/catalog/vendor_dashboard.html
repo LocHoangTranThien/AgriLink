@@ -13,7 +13,7 @@
       {% if vendor.is_approved %}
         <span class="badge bg-success">Đã duyệt hiển thị</span>
       {% else %}
-        <span class="badge bg-warning text-dark">Chờ Admin duyệt</span>
+        <span class="badge bg-warning text-dark">Chờ duyệt gian hàng</span>
       {% endif %}
     </div>
   </div>
@@ -21,14 +21,14 @@
     <a href="{% url 'catalog:product_create' %}" class="btn btn-agri fw-semibold">+ Đăng sản phẩm mới</a>
     <a href="{% url 'orders:vendor_orders' %}" class="btn btn-outline-success fw-semibold">Xử lý đơn hàng</a>
     <a href="{% url 'groupbuy:campaign_create' %}" class="btn btn-outline-primary fw-semibold">+ Mở đợt gom HTX</a>
-    <a href="{% url 'orders:rfq_list' %}" class="btn btn-outline-secondary fw-semibold">Phiếu báo giá RFQ</a>
+    <a href="{% url 'orders:rfq_list' %}" class="btn btn-outline-secondary fw-semibold">Phiếu hỏi giá</a>
   </div>
 </div>
 
-<div class="card card-agri bg-white p-3">
+<div class="card card-agri desk-panel bg-white p-3">
   <h2 class="h5 fw-bold mb-3">Danh sách sản phẩm & Bậc giá sỉ của gian hàng</h2>
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 table-scroll">
       <thead class="table-light">
         <tr>
           <th>SKU</th>

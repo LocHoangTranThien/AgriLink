@@ -1,0 +1,7 @@
+{% with page=request.resolver_match.url_name ns=request.resolver_match.namespace %}
+<nav class="mobile-nav" aria-label="Điều hướng nhanh">
+  <a href="{% url 'pages:home' %}" {% if page == 'home' %}aria-current="page"{% endif %}><i class="nav-icon home-icon" aria-hidden="true"></i>Trang chủ</a>
+  <a href="{% url 'groupbuy:campaign_list' %}" {% if ns == 'groupbuy' %}aria-current="location"{% endif %}><i class="nav-icon people-icon" aria-hidden="true"></i>Gom đơn HTX</a>
+  <a href="{% url 'orders:cart_detail' %}" {% if page == 'cart_detail' or page == 'checkout' %}aria-current="location"{% endif %}><i class="nav-icon cart-icon" aria-hidden="true"></i>Giỏ hàng</a>
+  <a href="{% url 'orders:order_list' %}" {% if page == 'order_list' or page == 'order_detail' %}aria-current="location"{% endif %}><i class="nav-icon order-icon" aria-hidden="true"></i>Đơn của tôi</a>
+</nav>{% endwith %}

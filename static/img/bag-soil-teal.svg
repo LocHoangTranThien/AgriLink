@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <rect width="400" height="300" fill="#eaf5f3"/>
+  <path d="M118 46 L142 24 L258 24 L282 46 Z" fill="#145c55" stroke="#0d403b" stroke-width="3"/>
+  <line x1="138" y1="35" x2="262" y2="35" stroke="#9dd4cd" stroke-width="2" stroke-dasharray="6 4"/>
+  <rect x="102" y="46" width="196" height="224" rx="22" fill="#1c756c" stroke="#0d403b" stroke-width="4"/>
+  <rect x="122" y="84" width="156" height="128" rx="12" fill="#f7fcfb"/>
+  <circle cx="200" cy="126" r="24" fill="#d8f0ec"/>
+  <path d="M185 132 Q200 112 215 132 Q200 142 185 132 Z" fill="#1c756c"/>
+  <text x="200" y="170" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#145c55">CẢI TẠO ĐẤT VI SINH</text>
+  <text x="200" y="195" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="800" text-anchor="middle" fill="#c2410c">BAO 25 KG</text>
+  <text x="200" y="244" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#e2f5f2">HÌNH MINH HỌA</text>
+</svg>

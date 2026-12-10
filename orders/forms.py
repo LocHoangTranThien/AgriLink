@@ -11,7 +11,7 @@ class CheckoutForm(forms.Form):
     receiver_phone = forms.CharField(
         max_length=20,
         label="Số điện thoại liên hệ",
-        widget=forms.TextInput(attrs={"class": "form-control"}),
+        widget=forms.TextInput(attrs={"class": "form-control", "type": "tel", "autocomplete": "tel"}),
     )
     delivery_mode = forms.ChoiceField(
         choices=Order.DELIVERY_CHOICES,
@@ -23,9 +23,10 @@ class CheckoutForm(forms.Form):
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
     )
     payment_method = forms.ChoiceField(
-        choices=Order.PAYMENT_METHOD_CHOICES,
+        choices=[(Order.PAYMENT_COD, "Trả tiền mặt khi nhận hàng"), (Order.PAYMENT_TRANSFER, "Chuyển khoản mô phỏng có mã tham chiếu")],
         label="Phương thức thanh toán",
-        widget=forms.Select(attrs={"class": "form-select"}),
+        widget=forms.RadioSelect,
+        initial=Order.PAYMENT_COD,
     )
     coupon_code = forms.CharField(
         required=False,

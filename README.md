@@ -9,9 +9,10 @@ Dự án đồ án thương mại điện tử **AgriLink** kết nối trực t
 
 ### 1. Chạy với SQLite mặc định (máy cục bộ chưa bật PostgreSQL)
 ```powershell
-cd C:\Users\admin\source\repos\AgriLink
+cd AgriLink-main
 .\.venv\Scripts\python.exe manage.py migrate
-.\.venv\Scripts\python.exe manage.py seed_demo
+.\.venv\Scripts\python.exe manage.py import_catalog   # Nạp bộ dữ liệu thực tế: 12 danh mục, 17 nhà sản xuất, 75 sản phẩm + 75 ảnh .webp
+# Hoặc chạy .\ .venv\Scripts\python.exe manage.py seed_demo nếu chỉ cần bộ 4 sản phẩm mẫu M02
 .\.venv\Scripts\python.exe manage.py test
 .\.venv\Scripts\python.exe manage.py runserver
 ```

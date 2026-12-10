@@ -168,7 +168,7 @@ def checkout_view(request):
 
     if request.method == "POST":
         form = CheckoutForm(request.POST)
-        if form.is_valid():
+        if form.is_valid() and "preview" not in request.POST:
             try:
                 orders, is_new = checkout_cart(
                     user=request.user,
@@ -205,6 +205,14 @@ def checkout_view(request):
         )
 
     active_coupons = Coupon.objects.filter(is_active=True)
+    discounts = {coupon.code.upper(): coupon.calculate_discount(overall_subtotal) for coupon in active_coupons}
+    code = (form["coupon_code"].value() or "").strip().upper()
+    selected_discount = discounts.get(code, 0)
+    selected_shipping = total_htx_shipping if form["delivery_mode"].value() == Order.DELIVERY_HTX else total_door_shipping
+    selected_total = overall_subtotal + selected_shipping - selected_discount
+    total_bags = sum(item.quantity for item in items)
+    if "preview" in request.POST and code and not selected_discount:
+        form.add_error("coupon_code", "Mã không hợp lệ hoặc chưa đủ mức tiền hàng.")
 
     return render(
         request,
@@ -215,7 +223,12 @@ def checkout_view(request):
             "overall_subtotal": overall_subtotal,
             "total_door_shipping": total_door_shipping,
             "total_htx_shipping": total_htx_shipping,
-            "active_coupons": active_coupons,
+            "coupon_discounts": discounts,
+            "selected_shipping": selected_shipping,
+            "selected_total": selected_total,
+            "selected_discount": selected_discount,
+            "total_bags": total_bags,
+            "average_price": round(selected_total / total_bags),
         },
     )
 
@@ -361,12 +374,12 @@ def payment_test_console_view(request, order_code: str | None = None):
         elif tx.result == PaymentTransaction.RESULT_MATCHED:
             messages.success(
                 request,
-                f"Đối soát KHỚP cho đơn {selected_order.order_code}: {received_amount:,}đ. Trạng thái tiền -> Đã thu.",
+                f"Đối soát KHỚP cho đơn {selected_order.order_code}: {received_amount:,}đ. Trạng thái tiền -> Đã thu.".replace(",", "."),
             )
         else:
             messages.error(
                 request,
-                f"Đối soát SAI LỆCH cho đơn {selected_order.order_code}: nhận {received_amount:,}đ / cần {selected_order.total_amount:,}đ. Giữ trạng thái Chờ kiểm tra.",
+                f"Đối soát SAI LỆCH cho đơn {selected_order.order_code}: nhận {received_amount:,}đ / cần {selected_order.total_amount:,}đ. Giữ trạng thái Chờ kiểm tra.".replace(",", "."),
             )
         return redirect("orders:payment_test_order", order_code=selected_order.order_code)
 

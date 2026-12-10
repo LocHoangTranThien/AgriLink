@@ -54,6 +54,8 @@
 
     const tiers = JSON.parse(tierDataEl.textContent);
     const shippingFee = parseInt(qtyInput.dataset.shippingFee || "0", 10) || 0;
+    const stock = qtyInput.dataset.stock !== undefined ? parseInt(qtyInput.dataset.stock, 10) : 1;
+    const unitNoun = qtyInput.dataset.unitNoun || "bao";
 
     function refresh() {
       const res = calculateTierPricing(tiers, qtyInput.value);
@@ -65,15 +67,18 @@
       const tierBadgeEl = document.getElementById("live-tier-label");
       const hintEl = document.getElementById("live-next-tier-hint");
 
-      if (unitEl) unitEl.textContent = formatVnd(res.unitPrice) + "/bao";
+      if (unitEl) unitEl.textContent = formatVnd(res.unitPrice) + "/" + unitNoun;
       if (subtotalEl) subtotalEl.textContent = formatVnd(res.subtotal);
       if (totalWithShipEl) totalWithShipEl.textContent = formatVnd(res.subtotal + shippingFee);
       if (tierBadgeEl) tierBadgeEl.textContent = res.tierLabel;
 
       if (hintEl) {
-        if (res.nextTier) {
+        if (stock <= 0) {
+          hintEl.textContent = "Sản phẩm hiện tạm hết hàng. Bạn có thể gửi yêu cầu báo giá hoặc xem vật tư tương tự.";
+          hintEl.className = "small text-muted mt-2";
+        } else if (res.nextTier) {
           hintEl.textContent =
-            `Thêm ${res.qtyToNext} bao nữa (đạt ${res.nextTier.min_qty} bao) để giảm còn ${formatVnd(res.nextTier.unit_price)}/bao.`;
+            `Thêm ${res.qtyToNext} ${unitNoun} nữa (đạt ${res.nextTier.min_qty} ${unitNoun}) để giảm còn ${formatVnd(res.nextTier.unit_price)}/${unitNoun}.`;
           hintEl.className = "small text-primary mt-2";
         } else {
           hintEl.textContent = "Bạn đang hưởng mức giá sỉ tốt nhất của sản phẩm này.";
@@ -92,7 +97,7 @@
     document.querySelectorAll("[data-quick-qty]").forEach((btn) => {
       btn.addEventListener("click", () => {
         qtyInput.value = btn.dataset.quickQty;
-        refresh();
+        qtyInput.dispatchEvent(new Event("input", { bubbles: true }));
       });
     });
 

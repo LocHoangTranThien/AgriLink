@@ -1,4 +1,6 @@
+from decimal import Decimal
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
 
 
@@ -58,7 +60,12 @@ class Product(models.Model):
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=220, unique=True)
-    bag_weight_kg = models.PositiveIntegerField(default=25)
+    bag_weight_kg = models.DecimalField(
+        max_digits=8,
+        decimal_places=3,
+        default=Decimal("25.000"),
+        validators=[MinValueValidator(Decimal("0.001"))],
+    )
     unit_label = models.CharField(max_length=40, default="bao 25 kg")
     origin = models.CharField(max_length=150)
     npk_or_nutrient_info = models.CharField(max_length=200, blank=True)
@@ -88,6 +95,27 @@ class Product(models.Model):
     def get_effective_alt(self) -> str:
         return self.image_alt or f"{self.name} {self.unit_label} - {self.vendor.name}"
 
+    def get_display_image_url(self) -> str:
+        raw = (self.image_url or "").strip()
+        if not raw:
+            return "/static/img/bag-organic-green.svg"
+        if raw.startswith(("/", "http://", "https://")):
+            return raw
+        media_prefix = settings.MEDIA_URL.rstrip("/")
+        return f"{media_prefix}/{raw.lstrip('/')}"
+
+    def format_weight(self) -> str:
+        normalized = self.bag_weight_kg.normalize()
+        text = format(normalized, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return text
+
+    @property
+    def unit_noun(self) -> str:
+        parts = (self.unit_label or "").strip().split()
+        return parts[0] if parts else "bao"
+
 
 class PriceTier(models.Model):
     """Bậc giá sỉ theo số lượng cho từng sản phẩm."""
@@ -106,9 +134,10 @@ class PriceTier(models.Model):
         ]
 
     def label(self) -> str:
+        noun = self.product.unit_noun if self.product_id else "bao"
         if self.max_qty:
-            return f"{self.min_qty}–{self.max_qty} bao"
-        return f"Từ {self.min_qty} bao"
+            return f"{self.min_qty}–{self.max_qty} {noun}"
+        return f"Từ {self.min_qty} {noun}"
 
     def __str__(self) -> str:
         return f"{self.product.sku}: {self.label()} -> {self.unit_price:,}đ"

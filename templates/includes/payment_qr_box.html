@@ -1,0 +1,23 @@
+{% load humanize %}
+<div class="qr-sim-box mb-3" role="region" aria-label="Mã QR chuyển khoản mô phỏng">
+  <div class="qr-sim-code">
+    <svg viewBox="0 0 23 23" role="img" aria-label="Mã QR mô phỏng cho đơn {{ qr_order.order_code }}" data-sim-qr="AGRILINK|{{ qr_order.order_code }}|{{ qr_order.total_amount }}">
+      <rect width="23" height="23" fill="#ffffff"/>
+      <rect x="1" y="1" width="7" height="7" fill="#162019"/><rect x="2" y="2" width="5" height="5" fill="#ffffff"/><rect x="3" y="3" width="3" height="3" fill="#162019"/>
+      <rect x="15" y="1" width="7" height="7" fill="#162019"/><rect x="16" y="2" width="5" height="5" fill="#ffffff"/><rect x="17" y="3" width="3" height="3" fill="#162019"/>
+      <rect x="1" y="15" width="7" height="7" fill="#162019"/><rect x="2" y="16" width="5" height="5" fill="#ffffff"/><rect x="3" y="17" width="3" height="3" fill="#162019"/>
+      <rect x="10" y="10" width="3" height="3" fill="#1b6b3a"/>
+    </svg>
+    <span class="qr-sim-caption">QR mô phỏng · Demo</span>
+  </div>
+  <div class="qr-sim-meta">
+    <div><span class="state-pill">Chuyển khoản thử nghiệm · Không thu tiền thật</span></div>
+    <div><strong>Ngân hàng mô phỏng:</strong> AgriBank / VietQR Demo</div>
+    <div><strong>Chủ tài khoản:</strong> Sàn Giao Dịch AgriLink (Thử nghiệm) · STK <code>1900 8888 2026</code></div>
+    <div><strong>Số tiền cần chuyển:</strong> <strong class="text-agri">{{ qr_order.total_amount|intcomma }}đ</strong></div>
+    <div class="qr-sim-ref">
+      <span><strong>Nội dung (Mã tham chiếu):</strong> <code>{{ qr_order.order_code }}</code></span>
+      <button type="button" class="btn btn-sm btn-outline-success" data-copy="{{ qr_order.order_code }}" data-copy-feedback="Đã sao chép ✓">Sao chép mã</button>
+    </div>
+  </div>
+</div>

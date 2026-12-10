@@ -9,9 +9,9 @@
   <a href="{% url 'catalog:vendor_dashboard' %}" class="btn btn-outline-secondary btn-sm">← Về quản lý sản phẩm</a>
 </div>
 
-<div class="card card-agri bg-white p-3">
+<div class="card card-agri desk-panel bg-white p-3">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 table-scroll">
       <thead class="table-light">
         <tr>
           <th>Mã đơn</th>
@@ -31,7 +31,11 @@
             <td>{{ o.total_bags }} bao</td>
             <td class="fw-bold text-agri">{{ o.total_amount|intcomma }}đ</td>
             <td><span class="badge bg-primary">{{ o.get_order_status_display }}</span></td>
-            <td><span class="badge bg-warning text-dark">{{ o.get_payment_status_display }}</span></td>
+            <td>
+              <span class="badge {% if o.payment_status == 'paid' %}bg-success{% elif o.payment_status == 'mismatched' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                {{ o.get_payment_status_display }}
+              </span>
+            </td>
             <td class="text-end"><a href="{% url 'orders:order_detail' o.order_code %}" class="btn btn-sm btn-agri">Xử lý đơn</a></td>
           </tr>
         {% empty %}

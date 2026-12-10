@@ -61,7 +61,16 @@ flowchart LR
 - **Chương 7 (Thương mại di động)**: Giao diện Bootstrap responsive ưu tiên khối thông tin đợt gom (giá nhóm, số bao còn thiếu, hạn chốt, điểm nhận, nút tham gia cỡ lớn) trên màn hình điện thoại.
 - **Chương 8 (Bảo mật)**: Mật khẩu băm mặc định của Django, CSRF protection trên toàn bộ form `POST`, kiểm tra phân quyền và giá/tồn kho phía máy chủ.
 
-## 4. Kịch bản chạy Demo bảo vệ (2 vai trò)
+## 4. Bộ dữ liệu chuẩn 3 bảng & Minh bạch nguồn dữ liệu
+
+Ngoài bộ dữ liệu tối thiểu M02 (`seed_demo` gồm 2 gian hàng, 4 sản phẩm phục vụ bộ kiểm thử đơn vị), hệ thống hỗ trợ lệnh nạp chuẩn `python manage.py import_catalog` (idempotent) từ 3 tệp CSV UTF-8 BOM trong thư mục `data/`:
+- `data/DanhMuc.csv`: **12 danh mục** phủ 3 trụ cột Trồng trọt (6), Chăn nuôi (3) và Thủy sản (3).
+- `data/NhaSanXuat.csv`: **17 doanh nghiệp sản xuất có thật tại Việt Nam** (đã đối chiếu 17/17 mã số thuế 10 số, kèm cột `website_url` và `source_url`).
+- `data/SanPham.csv`: **75 sản phẩm thực tế** đa quy cách (`0,005 kg` gói 5 g đến `50 kg` bao 50 kg, lưu bằng `DecimalField(max_digits=8, decimal_places=3)`), kèm 225 bậc giá sỉ giảm dần nghiêm ngặt (`tier1_price > tier2_price > tier3_price > 0`), cột `source_url` và `price_basis`.
+
+**Minh bạch học thuật:** Thông tin pháp lý doanh nghiệp và chỉ tiêu kỹ thuật được tham chiếu từ nguồn công khai của các hãng; đơn giá 3 bậc sỉ, tồn kho, mã QR chuyển khoản và ảnh bao bì `.webp` (gắn nhãn `HÌNH MINH HỌA`) là dữ liệu mô phỏng học thuật phục vụ kiểm thử nghiệp vụ đồ án. Xem chi tiết bảng đối chiếu 17 nguồn MST & quy tắc chiết khấu tại [data/NGUON_DU_LIEU.md](../data/NGUON_DU_LIEU.md).
+
+## 5. Kịch bản chạy Demo bảo vệ (2 vai trò)
 
 1. **Chạy lại dữ liệu sạch**: `python manage.py seed_demo` (idempotent).
 2. **Luồng mua trực tiếp giá sỉ**: Đăng nhập `buyer_an` -> mở `Phân hữu cơ vi sinh Xanh Miệt Vườn` -> bấm `9 bao` (2.700.000đ) sang `10 bao` (2.850.000đ) -> thêm vào giỏ cùng 1 sản phẩm của `Phù Sa` -> checkout COD -> kiểm tra tách thành 2 đơn và trạng thái tiền `Chưa thu tiền`.

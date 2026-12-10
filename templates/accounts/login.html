@@ -6,7 +6,7 @@
     <div class="card card-agri p-4 bg-white">
       <h1 class="h4 fw-bold text-agri mb-3">Đăng nhập AgriLink</h1>
       <form method="post">
-        {% csrf_token %}
+        {% csrf_token %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
         {% for field in form %}
           <div class="mb-3">
             <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>

@@ -6,10 +6,10 @@
 
 <div class="row g-4">
   <div class="col-lg-7">
-    <div class="card card-agri bg-white p-3">
-      <h2 class="h5 fw-bold mb-3">Duyệt gian hàng nhà sản xuất (M04)</h2>
+    <div class="card card-agri desk-panel bg-white p-3">
+      <h2 class="h5 fw-bold mb-3">Duyệt gian hàng nhà sản xuất</h2>
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 table-scroll">
           <thead class="table-light">
             <tr>
               <th>Mã</th>
@@ -54,7 +54,7 @@
   </div>
 
   <div class="col-lg-5">
-    <div class="card card-agri bg-white p-3 mb-3">
+    <div class="card card-agri desk-panel bg-white p-3 mb-3">
       <h2 class="h5 fw-bold mb-3">Danh mục sản phẩm</h2>
       <ul class="list-group list-group-flush mb-3">
         {% for c in categories %}
@@ -78,7 +78,7 @@
       </form>
     </div>
     <div class="d-grid gap-2">
-      <a href="{% url 'orders:payment_test_console' %}" class="btn btn-outline-primary fw-semibold">Mở bàn đối soát thanh toán thử (M09)</a>
+      <a href="{% url 'orders:payment_test_console' %}" class="btn btn-outline-primary fw-semibold">Mở bàn đối soát thanh toán thử</a>
       <a href="/admin/" class="btn btn-outline-secondary fw-semibold">Mở Django Admin nâng cao</a>
     </div>
   </div>

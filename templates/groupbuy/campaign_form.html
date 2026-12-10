@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Mở đợt gom đơn HTX mới | AgriLink{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card card-agri bg-white p-4">
+      <h1 class="h4 fw-bold text-agri mb-3">Mở đợt gom đơn mua chung tại HTX ({{ vendor.name }})</h1>
+      <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+          {% for field in form %}
+            <div class="{% if field.name == 'description' %}col-12{% else %}col-md-6{% endif %}">
+              <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-agri mt-4 px-4 fw-semibold">Phát hành đợt gom HTX</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

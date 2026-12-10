@@ -1,0 +1,146 @@
+from django import forms
+from django.utils.text import slugify
+
+from catalog.models import Category, PriceTier, Product, Vendor
+
+
+class CategoryForm(forms.ModelForm):
+    class Meta:
+        model = Category
+        fields = ["code", "name", "description", "meta_title", "meta_description"]
+        labels = {
+            "code": "Mã danh mục",
+            "name": "Tên danh mục",
+            "description": "Mô tả",
+            "meta_title": "Tiêu đề SEO",
+            "meta_description": "Mô tả SEO",
+        }
+        widgets = {
+            "code": forms.TextInput(attrs={"class": "form-control", "placeholder": "VD: CAT-HUUCO"}),
+            "name": forms.TextInput(attrs={"class": "form-control"}),
+            "description": forms.Textarea(attrs={"class": "form-control", "rows": 2}),
+            "meta_title": forms.TextInput(attrs={"class": "form-control"}),
+            "meta_description": forms.TextInput(attrs={"class": "form-control"}),
+        }
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        if not obj.slug:
+            base = slugify(obj.name) or obj.code.lower()
+            slug = base
+            idx = 1
+            while Category.objects.filter(slug=slug).exclude(pk=obj.pk).exists():
+                idx += 1
+                slug = f"{base}-{idx}"
+            obj.slug = slug
+        if commit:
+            obj.save()
+        return obj
+
+
+class ProductWithTiersForm(forms.ModelForm):
+    tier1_price = forms.IntegerField(
+        min_value=1000,
+        initial=300000,
+        label="Giá bậc 1 (1–9 bao)",
+        widget=forms.NumberInput(attrs={"class": "form-control"}),
+    )
+    tier2_price = forms.IntegerField(
+        min_value=1000,
+        initial=285000,
+        label="Giá bậc 2 (10–49 bao)",
+        widget=forms.NumberInput(attrs={"class": "form-control"}),
+    )
+    tier3_price = forms.IntegerField(
+        min_value=1000,
+        initial=270000,
+        label="Giá bậc 3 (Từ 50 bao)",
+        widget=forms.NumberInput(attrs={"class": "form-control"}),
+    )
+
+    class Meta:
+        model = Product
+        fields = [
+            "sku",
+            "category",
+            "name",
+            "bag_weight_kg",
+            "unit_label",
+            "origin",
+            "npk_or_nutrient_info",
+            "delivery_methods",
+            "stock",
+            "shipping_fee_per_order",
+            "image_alt",
+            "meta_title",
+            "meta_description",
+            "description",
+            "is_active",
+        ]
+        labels = {
+            "sku": "Mã SKU sản phẩm",
+            "category": "Danh mục",
+            "name": "Tên sản phẩm",
+            "bag_weight_kg": "Khối lượng mỗi bao (kg)",
+            "unit_label": "Đơn vị hiển thị",
+            "origin": "Nguồn gốc công bố",
+            "npk_or_nutrient_info": "Chỉ tiêu dinh dưỡng / Thành phần",
+            "delivery_methods": "Cách nhận hàng",
+            "stock": "Số lượng tồn kho (bao)",
+            "shipping_fee_per_order": "Phí giao tận nơi mẫu (đ/đơn)",
+            "image_alt": "Văn bản thay thế ảnh (SEO alt)",
+            "meta_title": "Tiêu đề SEO (<title>)",
+            "meta_description": "Mô tả SEO (<meta description>)",
+            "description": "Mô tả chi tiết",
+            "is_active": "Đang mở bán",
+        }
+        widgets = {
+            "sku": forms.TextInput(attrs={"class": "form-control"}),
+            "category": forms.Select(attrs={"class": "form-select"}),
+            "name": forms.TextInput(attrs={"class": "form-control"}),
+            "bag_weight_kg": forms.NumberInput(attrs={"class": "form-control"}),
+            "unit_label": forms.TextInput(attrs={"class": "form-control"}),
+            "origin": forms.TextInput(attrs={"class": "form-control"}),
+            "npk_or_nutrient_info": forms.TextInput(attrs={"class": "form-control"}),
+            "delivery_methods": forms.TextInput(attrs={"class": "form-control"}),
+            "stock": forms.NumberInput(attrs={"class": "form-control"}),
+            "shipping_fee_per_order": forms.NumberInput(attrs={"class": "form-control"}),
+            "image_alt": forms.TextInput(attrs={"class": "form-control"}),
+            "meta_title": forms.TextInput(attrs={"class": "form-control"}),
+            "meta_description": forms.TextInput(attrs={"class": "form-control"}),
+            "description": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+            "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            tiers = list(self.instance.price_tiers.order_by("min_qty"))
+            if len(tiers) >= 1:
+                self.fields["tier1_price"].initial = tiers[0].unit_price
+            if len(tiers) >= 2:
+                self.fields["tier2_price"].initial = tiers[1].unit_price
+            if len(tiers) >= 3:
+                self.fields["tier3_price"].initial = tiers[2].unit_price
+
+    def save(self, vendor: Vendor, commit: bool = True) -> Product:
+        product = super().save(commit=False)
+        product.vendor = vendor
+        product.base_price = self.cleaned_data["tier1_price"]
+        if not product.image_url:
+            product.image_url = "/static/img/bag-organic-green.svg"
+        if not product.slug:
+            base_slug = slugify(f"{product.name}-{product.bag_weight_kg}kg") or product.sku.lower()
+            slug = base_slug
+            idx = 1
+            while Product.objects.filter(slug=slug).exclude(pk=product.pk).exists():
+                idx += 1
+                slug = f"{base_slug}-{idx}"
+            product.slug = slug
+        if commit:
+            product.save()
+            product.price_tiers.all().delete()
+            PriceTier.objects.create(product=product, min_qty=1, max_qty=9, unit_price=self.cleaned_data["tier1_price"])
+            PriceTier.objects.create(product=product, min_qty=10, max_qty=49, unit_price=self.cleaned_data["tier2_price"])
+            PriceTier.objects.create(product=product, min_qty=50, max_qty=None, unit_price=self.cleaned_data["tier3_price"])
+        return product

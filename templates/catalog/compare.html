@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}So sánh 2 bao phân bón 25 kg | AgriLink{% endblock %}
+
+{% block content %}
+<h1 class="h3 fw-bold text-agri mb-2">So sánh hai sản phẩm bao 25 kg cùng quy cách</h1>
+<p class="text-muted mb-3">Giúp hộ nông dân và HTX đối chiếu nguồn gốc, thành phần, bậc giá sỉ và tổng chi phí ở mốc 10 bao.</p>
+
+<form method="get" class="card card-agri bg-white p-3 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold" for="compare-left">Sản phẩm A</label>
+      <select id="compare-left" name="left" class="form-select">
+        {% for p in all_25kg %}
+          <option value="{{ p.id }}" {% if left and left.product.id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.vendor.name }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold" for="compare-right">Sản phẩm B</label>
+      <select id="compare-right" name="right" class="form-select">
+        {% for p in all_25kg %}
+          <option value="{{ p.id }}" {% if right and right.product.id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.vendor.name }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-agri w-100 fw-semibold">So sánh</button>
+    </div>
+  </div>
+</form>
+
+{% if left and right %}
+<div class="table-responsive card card-agri bg-white p-3">
+  <table class="table table-bordered align-middle mb-0">
+    <thead class="table-success">
+      <tr>
+        <th style="width: 24%;">Tiêu chí đối chiếu</th>
+        <th style="width: 38%;">{{ left.product.name }}</th>
+        <th style="width: 38%;">{{ right.product.name }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="fw-semibold">Nhà sản xuất</td>
+        <td>{{ left.product.vendor.name }} ({{ left.product.vendor.province }})</td>
+        <td>{{ right.product.vendor.name }} ({{ right.product.vendor.province }})</td>
+      </tr>
+      <tr>
+        <td class="fw-semibold">Quy cách & Tồn kho</td>
+        <td>{{ left.product.unit_label }} · Còn {{ left.product.stock }} bao</td>
+        <td>{{ right.product.unit_label }} · Còn {{ right.product.stock }} bao</td>
+      </tr>
+      <tr>
+        <td class="fw-semibold">Nguồn gốc công bố</td>
+        <td>{{ left.product.origin }}</td>
+        <td>{{ right.product.origin }}</td>
+      </tr>
+      <tr>
+        <td class="fw-semibold">Dinh dưỡng / Hoạt chất</td>
+        <td>{{ left.product.npk_or_nutrient_info }}</td>
+        <td>{{ right.product.npk_or_nutrient_info }}</td>
+      </tr>
+      <tr>
+        <td class="fw-semibold">Giá lẻ (1–9 bao)</td>
+        <td class="fw-bold">{{ left.price_1|intcomma }}đ/bao</td>
+        <td class="fw-bold">{{ right.price_1|intcomma }}đ/bao</td>
+      </tr>
+      <tr>
+        <td class="fw-semibold">Giá sỉ mốc 10–49 bao</td>
+        <td class="fw-bold text-agri">{{ left.price_10|intcomma }}đ/bao</td>
+        <td class="fw-bold text-agri">{{ right.price_10|intcomma }}đ/bao</td>
+      </tr>
+      <tr>
+        <td class="fw-semibold">Giá sỉ mốc từ 50 bao</td>
+        <td class="fw-bold text-success">{{ left.price_50|intcomma }}đ/bao</td>
+        <td class="fw-bold text-success">{{ right.price_50|intcomma }}đ/bao</td>
+      </tr>
+      <tr>
+        <td class="fw-semibold">Phí giao tận nơi mẫu</td>
+        <td>{{ left.product.shipping_fee_per_order|intcomma }}đ/đơn</td>
+        <td>{{ right.product.shipping_fee_per_order|intcomma }}đ/đơn</td>
+      </tr>
+      <tr class="table-light">
+        <td class="fw-semibold">Tổng tiền mua thử 10 bao (gồm ship)</td>
+        <td class="fw-bold text-agri">{{ left.total_10_door|intcomma }}đ</td>
+        <td class="fw-bold text-agri">{{ right.total_10_door|intcomma }}đ</td>
+      </tr>
+      <tr>
+        <td></td>
+        <td><a href="{% url 'catalog:product_detail' left.product.slug %}" class="btn btn-sm btn-agri">Chọn mua sản phẩm A</a></td>
+        <td><a href="{% url 'catalog:product_detail' right.product.slug %}" class="btn btn-sm btn-agri">Chọn mua sản phẩm B</a></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

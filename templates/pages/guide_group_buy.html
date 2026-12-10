@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Hướng dẫn mua chung phân bón tại HTX | Gom đơn giá sỉ AgriLink{% endblock %}
+{% block meta_description %}Giải đáp mua chung phân bón tại HTX thế nào, gom đơn phân bón nhận ở đâu và quy tắc xử lý khi đợt gom thiếu số lượng trước hạn chốt.{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card card-agri bg-white p-4">
+      <span class="badge bg-agri-soft text-agri align-self-start mb-2">Cẩm nang Hợp tác xã & Hộ nông dân</span>
+      <h1 class="h2 fw-bold text-agri mb-3">Hướng dẫn mua chung & gom đơn phân bón tại HTX trên AgriLink</h1>
+      <p class="lead text-muted">
+        Một hộ nông dân chỉ cần 5 bao phân hữu cơ 25 kg thường phải mua giá lẻ 300.000đ/bao và chịu phí giao cao. Khi gom đơn tại Hợp tác xã đạt 100 bao, cả nhóm hưởng giá sỉ nhà máy và giao tập trung 1 chuyến.
+      </p>
+
+      <h2 class="h5 fw-bold text-agri mt-3">1. Mua chung phân bón tại HTX thế nào?</h2>
+      <ol class="mb-3">
+        <li>Nhà sản xuất hoặc HTX mở đợt gom với sản phẩm bao 25 kg, mức giá nhóm (VD: 265.000đ/bao), ngưỡng tối thiểu (100 bao) và hạn chốt.</li>
+        <li>Mỗi hộ đăng ký số bao cần mua (VD: hộ đăng ký 3 bao, sau đó có thể sửa thành 5 bao trước hạn chốt).</li>
+        <li>Khi tổng đăng ký đạt ngưỡng (VD: từ 95 lên 100 bao), hệ thống mở bước <strong>Xác nhận tham gia</strong> để các hộ chốt chắc chắn số lượng.</li>
+      </ol>
+
+      <h2 class="h5 fw-bold text-agri mt-3">2. Gom đơn phân bón nhận ở đâu và tính phí giao ra sao?</h2>
+      <p>
+        Hàng được nhà sản xuất vận chuyển nguyên lô về <strong>điểm tập kết của Hợp tác xã</strong> ghi rõ trên trang đợt gom (VD: Kho HTX Nông nghiệp Tân Phú).
+        Thay vì mỗi hộ chịu 60.000đ phí giao lẻ, phí xe tải được chia đều chỉ khoảng <strong>15.000đ/hộ</strong>. Người mua cân nhắc thêm quãng đường từ nhà tới kho HTX trước khi xác nhận.
+      </p>
+
+      <h2 class="h5 fw-bold text-agri mt-3">3. Mua chung thiếu số lượng thì sao?</h2>
+      <p class="mb-0">
+        Nếu hết hạn chốt mà tổng số bao đã xác nhận vẫn chưa đủ ngưỡng tối thiểu (ví dụ chỉ đạt 90/100 bao), hệ thống tự động <strong>đóng đợt ở trạng thái hết hạn</strong>, thông báo kết quả tới các hộ đã đăng ký và <strong>không tạo đơn hàng hay khoản thu tiền nào</strong>.
+      </p>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card card-agri bg-white p-4 border-success">
+      <h2 class="h5 fw-bold text-agri mb-3">Đợt gom đang mở ngay lúc này</h2>
+      {% for c in open_campaigns %}
+        <div class="border rounded p-3 mb-3 bg-agri-soft">
+          <div class="fw-bold mb-1">{{ c.title }}</div>
+          <div class="small mb-1">Giá nhóm: <strong class="text-agri">{{ c.group_unit_price|intcomma }}đ/bao</strong></div>
+          <div class="small mb-2">Tiến độ: <strong>{{ c.registered_qty }}/{{ c.min_threshold_qty }} bao</strong> · Điểm nhận: {{ c.pickup_point }}</div>
+          <a href="{% url 'groupbuy:campaign_detail' c.slug %}" class="btn btn-agri btn-sm w-100 fw-semibold">
+            Đi tới đợt gom {{ c.code }} →
+          </a>
+        </div>
+      {% empty %}
+        <p class="small text-muted">Hiện chưa có đợt gom mở.</p>
+      {% endfor %}
+      <a href="{% url 'catalog:product_list' %}" class="btn btn-outline-success btn-sm w-100">Xem bảng giá sỉ đặt mua trực tiếp</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: agrilink-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agrilink}
+      POSTGRES_USER: ${POSTGRES_USER:-agrilink}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agrilink_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - agrilink_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agrilink} -d ${POSTGRES_DB:-agrilink}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  agrilink_pgdata:

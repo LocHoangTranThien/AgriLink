@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Yêu cầu báo giá (RFQ) cho HTX & Trang trại | AgriLink{% endblock %}
+
+{% block content %}
+<h1 class="h3 fw-bold text-agri mb-2">Yêu cầu báo giá số lượng lớn (RFQ)</h1>
+<p class="text-muted mb-4">Hợp tác xã hoặc trang trại gửi phiếu nhu cầu sản phẩm, số lượng, điểm nhận và hạn giao để nhà sản xuất báo giá trọn gói.</p>
+
+<div class="row g-4">
+  {% if user.is_buyer or user.is_platform_admin %}
+    <div class="col-lg-4">
+      <div class="card card-agri bg-white p-3">
+        <h2 class="h5 fw-bold mb-3">Tạo phiếu yêu cầu báo giá</h2>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_rfq">
+          {% for field in form %}
+            <div class="mb-2">
+              <label class="form-label small fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-agri w-100 mt-2 fw-semibold">Gửi yêu cầu báo giá</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="{% if user.is_buyer or user.is_platform_admin %}col-lg-8{% else %}col-12{% endif %}">
+    <div class="card card-agri bg-white p-3">
+      <h2 class="h5 fw-bold mb-3">Danh sách phiếu RFQ</h2>
+      {% for r in rfqs %}
+        <div class="border rounded p-3 mb-3 bg-light">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+              <strong>{{ r.rfq_code }}</strong> · {{ r.product.name }} (<strong>{{ r.quantity }} bao</strong>)
+            </div>
+            <span class="badge bg-info text-dark">{{ r.get_status_display }}</span>
+          </div>
+          <div class="small text-muted mb-2">
+            Điểm nhận: {{ r.delivery_location }} · Hạn giao: {{ r.desired_delivery_date|date:"d/m/Y" }} · Nhà bán: {{ r.vendor.name }}
+          </div>
+          {% if r.status == 'quoted' or r.status == 'accepted' %}
+            <div class="p-2 bg-white border rounded small mb-2">
+              <div><strong>Đơn giá chào:</strong> {{ r.quoted_unit_price|intcomma }}đ/bao · <strong>Phí xe:</strong> {{ r.quoted_shipping_fee|intcomma }}đ · <strong>Tổng dự kiến:</strong> <span class="text-agri fw-bold">{{ r.estimated_total|intcomma }}đ</span></div>
+              {% if r.vendor_note %}<div><strong>Ghi chú nhà bán:</strong> {{ r.vendor_note }}</div>{% endif %}
+            </div>
+          {% endif %}
+
+          {% if r.status == 'requested' and user.is_seller %}
+            <form method="post" class="row g-2 align-items-end mt-1">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="quote_rfq">
+              <input type="hidden" name="rfq_id" value="{{ r.id }}">
+              <div class="col-sm-4">
+                <label class="form-label small">Đơn giá chào (đ/bao)</label>
+                <input type="number" name="quoted_unit_price" value="262000" class="form-control form-control-sm">
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label small">Phí giao trọn chuyến (đ)</label>
+                <input type="number" name="quoted_shipping_fee" value="350000" class="form-control form-control-sm">
+              </div>
+              <div class="col-sm-4">
+                <button type="submit" class="btn btn-agri btn-sm w-100">Gửi báo giá</button>
+              </div>
+            </form>
+          {% elif r.status == 'quoted' and r.buyer_id == user.id %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="accept_rfq">
+              <input type="hidden" name="rfq_id" value="{{ r.id }}">
+              <button type="submit" class="btn btn-success btn-sm fw-semibold">Chấp nhận báo giá & Tạo đơn hàng ngay</button>
+            </form>
+          {% elif r.converted_order %}
+            <a href="{% url 'orders:order_detail' r.converted_order.order_code %}" class="btn btn-sm btn-outline-success">Xem đơn {{ r.converted_order.order_code }}</a>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="text-muted mb-0">Chưa có phiếu RFQ nào.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

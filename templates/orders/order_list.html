@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Đơn hàng của tôi | AgriLink{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h1 class="h3 fw-bold text-agri mb-0">Lịch sử & Theo dõi đơn hàng</h1>
+  <form method="get" class="d-flex gap-2">
+    <input type="text" name="ma_don" value="{{ lookup_code }}" class="form-control" placeholder="Tìm theo mã đơn AGL-...">
+    <button type="submit" class="btn btn-agri">Tra cứu</button>
+    {% if lookup_code %}<a href="{% url 'orders:order_list' %}" class="btn btn-outline-secondary">Tất cả</a>{% endif %}
+  </form>
+</div>
+
+<div class="card card-agri bg-white p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Mã đơn</th>
+          <th>Nhà bán</th>
+          <th>Nguồn</th>
+          <th>Tổng tiền</th>
+          <th>Thực trả / bao</th>
+          <th>Trạng thái đơn</th>
+          <th>Trạng thái tiền</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in orders %}
+          <tr>
+            <td><a href="{% url 'orders:order_detail' o.order_code %}" class="fw-bold text-decoration-none">{{ o.order_code }}</a></td>
+            <td>{{ o.vendor.name }}</td>
+            <td><span class="badge bg-light text-dark border">{{ o.get_source_type_display }}</span></td>
+            <td class="fw-bold text-agri">{{ o.total_amount|intcomma }}đ</td>
+            <td class="small">{{ o.cost_per_bag|intcomma }}đ/bao</td>
+            <td><span class="badge bg-primary">{{ o.get_order_status_display }}</span></td>
+            <td>
+              <span class="badge {% if o.payment_status == 'paid' %}bg-success{% elif o.payment_status == 'mismatched' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                {{ o.get_payment_status_display }}
+              </span>
+            </td>
+            <td class="text-end">
+              <a href="{% url 'orders:order_detail' o.order_code %}" class="btn btn-sm btn-outline-success">Chi tiết</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-4">Chưa có đơn hàng nào.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

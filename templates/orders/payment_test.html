@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Đối soát thanh toán thử (M09) | AgriLink{% endblock %}
+
+{% block content %}
+<h1 class="h3 fw-bold text-agri mb-2">Bàn mô phỏng đối soát thanh toán thử (M09)</h1>
+<p class="text-muted mb-3">
+  Tách biệt <strong>trạng thái đơn</strong> và <strong>trạng thái tiền</strong>. Kiểm thử 3 kịch bản: đúng mã & đúng tiền, sai số tiền, và thông báo lặp.
+</p>
+
+{% if selected_order %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card card-agri bg-white p-3 mb-3">
+      <h2 class="h6 fw-bold mb-2">Chọn đơn hàng cần đối soát</h2>
+      <div class="list-group list-group-flush">
+        {% for o in available_orders %}
+          <a href="{% url 'orders:payment_test_order' o.order_code %}" class="list-group-item list-group-item-action {% if o.id == selected_order.id %}active{% endif %}">
+            <div class="d-flex justify-content-between">
+              <strong>{{ o.order_code }}</strong>
+              <span>{{ o.total_amount|intcomma }}đ</span>
+            </div>
+            <div class="small">Đơn: {{ o.get_order_status_display }} · Tiền: {{ o.get_payment_status_display }}</div>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card card-agri bg-white p-4 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h5 fw-bold mb-0">Đơn: {{ selected_order.order_code }}</h2>
+          <div class="small text-muted">Số tiền kỳ vọng: <strong>{{ selected_order.total_amount|intcomma }}đ</strong> · Phương thức: {{ selected_order.get_payment_method_display }}</div>
+        </div>
+        <span class="badge {% if selected_order.payment_status == 'paid' %}bg-success{% elif selected_order.payment_status == 'mismatched' %}bg-danger{% else %}bg-warning text-dark{% endif %} fs-6">
+          {{ selected_order.get_payment_status_display }}
+        </span>
+      </div>
+
+      <h3 class="h6 fw-bold text-agri">Chạy nhanh 3 ca thử nghiệm M09</h3>
+      <div class="d-flex flex-wrap gap-2 mb-4">
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="scenario" value="matched">
+          <button type="submit" class="btn btn-success btn-sm fw-semibold">1. Đúng mã & đúng tiền</button>
+        </form>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="scenario" value="mismatched">
+          <button type="submit" class="btn btn-danger btn-sm fw-semibold">2. Sai số tiền (thiếu 50k)</button>
+        </form>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="scenario" value="duplicate">
+          <button type="submit" class="btn btn-warning btn-sm text-dark fw-semibold">3. Gửi lặp callback gần nhất</button>
+        </form>
+      </div>
+
+      {% if selected_order.payment_status == 'mismatched' and user.is_platform_admin %}
+        <form method="post" class="mb-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="admin_confirm_mismatch">
+          <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">Quản trị viên duyệt khớp thủ công sau kiểm tra</button>
+        </form>
+      {% endif %}
+
+      <h3 class="h6 fw-bold">Lịch sử log đối soát</h3>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Callback ID</th>
+              <th>Mã CK</th>
+              <th>Số tiền nhận</th>
+              <th>Kết quả</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tx in transactions %}
+              <tr>
+                <td><code>{{ tx.callback_event_id }}</code></td>
+                <td><code>{{ tx.reference_code }}</code></td>
+                <td>{{ tx.received_amount|intcomma }}đ</td>
+                <td>{{ tx.get_result_display }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted small">Chưa có giao dịch thử nào.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+  <div class="card card-agri bg-white p-4">Chưa có đơn hàng nào để đối soát. Hãy đặt một đơn từ giỏ hàng trước.</div>
+{% endif %}
+{% endblock %}

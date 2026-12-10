@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Quản lý gian hàng {{ vendor.name }} | AgriLink{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h1 class="h3 fw-bold text-agri mb-1">Gian hàng: {{ vendor.name }}</h1>
+    <div class="small text-muted">
+      Mã gian hàng: <code>{{ vendor.code }}</code> ·
+      Trạng thái:
+      {% if vendor.is_approved %}
+        <span class="badge bg-success">Đã duyệt hiển thị</span>
+      {% else %}
+        <span class="badge bg-warning text-dark">Chờ Admin duyệt</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'catalog:product_create' %}" class="btn btn-agri fw-semibold">+ Đăng sản phẩm mới</a>
+    <a href="{% url 'orders:vendor_orders' %}" class="btn btn-outline-success fw-semibold">Xử lý đơn hàng</a>
+    <a href="{% url 'groupbuy:campaign_create' %}" class="btn btn-outline-primary fw-semibold">+ Mở đợt gom HTX</a>
+    <a href="{% url 'orders:rfq_list' %}" class="btn btn-outline-secondary fw-semibold">Phiếu báo giá RFQ</a>
+  </div>
+</div>
+
+<div class="card card-agri bg-white p-3">
+  <h2 class="h5 fw-bold mb-3">Danh sách sản phẩm & Bậc giá sỉ của gian hàng</h2>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>SKU</th>
+          <th>Tên sản phẩm</th>
+          <th>Danh mục</th>
+          <th>Tồn kho</th>
+          <th>Bậc giá sỉ</th>
+          <th>Trạng thái</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+          <tr>
+            <td><code>{{ p.sku }}</code></td>
+            <td class="fw-semibold">{{ p.name }} ({{ p.unit_label }})</td>
+            <td>{{ p.category.name }}</td>
+            <td>{{ p.stock }} bao</td>
+            <td class="small">
+              {% for t in p.price_tiers.all %}
+                <div>{{ t.label }}: <strong>{{ t.unit_price|intcomma }}đ</strong></div>
+              {% endfor %}
+            </td>
+            <td>
+              {% if p.is_active %}<span class="badge bg-success">Đang bán</span>{% else %}<span class="badge bg-secondary">Ẩn</span>{% endif %}
+            </td>
+            <td class="text-end">
+              <a href="{% url 'catalog:product_edit' p.id %}" class="btn btn-sm btn-outline-primary">Sửa</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-center text-muted py-4">Chưa có sản phẩm nào.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

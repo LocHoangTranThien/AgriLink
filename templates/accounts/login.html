@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập | AgriLink{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6 col-lg-5">
+    <div class="card card-agri p-4 bg-white">
+      <h1 class="h4 fw-bold text-agri mb-3">Đăng nhập AgriLink</h1>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+          </div>
+        {% endfor %}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:", " }}</div>
+        {% endif %}
+        <button type="submit" class="btn btn-agri w-100 py-2 fw-semibold">Đăng nhập</button>
+      </form>
+      <hr>
+      <div class="small text-muted">
+        <div class="fw-semibold mb-1">Tài khoản thử nghiệm (sau khi chạy <code>seed_demo</code>):</div>
+        <ul class="mb-0 ps-3">
+          <li>Người mua 1: <code>buyer_an</code> / <code>Buyer@123</code></li>
+          <li>Người mua 2: <code>buyer_binh</code> / <code>Buyer@123</code></li>
+          <li>HTX Tân Phú: <code>htx_tanphu</code> / <code>Buyer@123</code></li>
+          <li>Nhà bán A: <code>seller_xanh</code> / <code>Seller@123</code></li>
+          <li>Nhà bán B: <code>seller_phusa</code> / <code>Seller@123</code></li>
+          <li>Quản trị sàn: <code>admin</code> / <code>Admin@123</code></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

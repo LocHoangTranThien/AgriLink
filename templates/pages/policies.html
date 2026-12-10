@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Chính sách giao nhận, quyền riêng tư & khiếu nại | AgriLink{% endblock %}
+{% block meta_description %}Chính sách giao nhận tập trung HTX, bảo vệ dữ liệu khách hàng, bảng kiểm soát rủi ro và kênh tiếp nhận khiếu nại theo mã đơn trên AgriLink.{% endblock %}
+
+{% block content %}
+<h1 class="h3 fw-bold text-agri mb-2">Chính sách minh bạch, bảo mật dữ liệu & khiếu nại (Chương 3 & M14)</h1>
+<p class="text-muted mb-4">Tổng hợp 4 trụ cột vận hành sàn giao dịch vật tư nông nghiệp AgriLink.</p>
+
+<div class="row g-4 mb-4">
+  <div class="col-md-6">
+    <div class="card card-agri bg-white p-4 h-100">
+      <h2 class="h5 fw-bold text-agri mb-2">1. Chính sách giao nhận & đổi trả</h2>
+      <ul class="small mb-0">
+        <li class="mb-2"><strong>Hai hình thức nhận hàng:</strong> Giao tận nơi (tính phí theo đơn từng gian hàng) hoặc giao tập trung tại điểm HTX (chia đều phí xe tải).</li>
+        <li class="mb-2"><strong>Kiểm đếm khi nhận:</strong> Hộ nông dân / đại diện HTX đối chiếu đúng mã đơn <code>AGL-...</code>, quy cách bao 25 kg và số lượng bao thực nhận trên biên nhận.</li>
+        <li><strong>Đổi trả miễn phí:</strong> Nhà bán chịu trách nhiệm bù hoặc đổi mới trong 48 giờ nếu giao thiếu bao, rách bao ẩm mốc hoặc sai nguồn gốc công bố.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card card-agri bg-white p-4 h-100">
+      <h2 class="h5 fw-bold text-agri mb-2">2. Quyền riêng tư & bảo mật dữ liệu (Chương 8)</h2>
+      <ul class="small mb-0">
+        <li class="mb-2"><strong>Dữ liệu thu thập:</strong> Họ tên, SĐT, địa chỉ giao hoặc điểm HTX, lịch sử đơn hàng và giao dịch đối soát. Mật khẩu được băm (PBKDF2/Django Hash) không lưu dạng thô.</li>
+        <li class="mb-2"><strong>Phạm vi truy cập:</strong> Người mua chỉ xem được đơn hàng của mình; Nhà bán A chỉ xem và xử lý đơn thuộc gian hàng A (chặn truy cập chéo ở máy chủ).</li>
+        <li><strong>Lưu trữ tập trung:</strong> Toàn bộ dữ liệu giao dịch lưu tại CSDL quan hệ (PostgreSQL), khóa dòng tồn kho và ghi nhận giá tại thời điểm chốt đơn.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="card card-agri bg-white p-4 mb-4">
+  <h2 class="h5 fw-bold text-agri mb-3">3. Bảng kiểm soát rủi ro giao dịch</h2>
+  <div class="table-responsive">
+    <table class="table table-bordered align-middle small mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Rủi ro nghiệp vụ</th>
+          <th>Biện pháp kỹ thuật & quy trình trên AgriLink</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="fw-semibold">Bán vượt tồn kho / bấm đặt hai lần</td>
+          <td>Khóa dòng tồn kho trong giao dịch CSDL (<code>select_for_update</code>) kết hợp khóa chống lặp <code>idempotency_key</code>.</td>
+        </tr>
+        <tr>
+          <td class="fw-semibold">Chuyển khoản sai số tiền hoặc báo lặp webhook</td>
+          <td>Tách trạng thái đơn và trạng thái tiền; đối chiếu mã + số tiền; dùng <code>callback_event_id</code> duy nhất để bỏ qua thông báo lặp.</td>
+        </tr>
+        <tr>
+          <td class="fw-semibold">Đợt gom hết hạn nhưng không đủ 100 bao</td>
+          <td>Đóng đợt sang trạng thái hết hạn, không sinh đơn hàng và không thu tiền của hộ tham gia.</td>
+        </tr>
+        <tr>
+          <td class="fw-semibold">Truy cập trái phép đơn hàng giữa các shop/khách</td>
+          <td>Kiểm tra quyền sở hữu ở tầng View máy chủ, trả mã lỗi 403 khi shop B mở đơn shop A hoặc khách B mở đơn khách A.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="khieu-nai" class="card card-agri bg-white p-4">
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <h2 class="h5 fw-bold text-agri mb-2">4. Gửi khiếu nại & đối chiếu theo mã đơn</h2>
+      <p class="small text-muted">Nhập mã đơn hàng (VD: khi giao thiếu bao hoặc lệch số tiền đối soát) để sàn và nhà sản xuất kiểm tra chứng từ.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="mb-2">
+            <label class="form-label small fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+          </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-danger fw-semibold mt-2">Gửi yêu cầu khiếu nại</button>
+      </form>
+    </div>
+    <div class="col-lg-6">
+      <h3 class="h6 fw-bold mb-2">Lịch sử khiếu nại bạn đã gửi</h3>
+      {% if recent_complaints %}
+        <div class="list-group list-group-flush">
+          {% for cp in recent_complaints %}
+            <div class="list-group-item px-0">
+              <div class="d-flex justify-content-between">
+                <strong>Mã đơn: {{ cp.order_code }}</strong>
+                <span class="badge bg-warning text-dark">{{ cp.get_status_display }}</span>
+              </div>
+              <div class="small text-muted">{{ cp.get_reason_display }} · {{ cp.created_at|date:"d/m/Y H:i" }}</div>
+              <div class="small">{{ cp.description }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="small text-muted">Chưa có khiếu nại nào được ghi nhận.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

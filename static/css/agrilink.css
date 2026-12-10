@@ -1,0 +1,76 @@
+:root {
+  --agri-green: #1e6b3a;
+  --agri-green-dark: #144d29;
+  --agri-green-soft: #eaf5ee;
+  --agri-amber: #b45309;
+  --agri-bg: #f6f8f6;
+}
+
+body {
+  background-color: var(--agri-bg);
+  color: #1f2937;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.navbar-agri {
+  background-color: var(--agri-green-dark);
+}
+
+.btn-agri {
+  background-color: var(--agri-green);
+  border-color: var(--agri-green);
+  color: #ffffff;
+}
+
+.btn-agri:hover,
+.btn-agri:focus {
+  background-color: var(--agri-green-dark);
+  border-color: var(--agri-green-dark);
+  color: #ffffff;
+}
+
+.bg-agri-soft {
+  background-color: var(--agri-green-soft);
+}
+
+.text-agri {
+  color: var(--agri-green);
+}
+
+.hero-banner {
+  background: linear-gradient(135deg, #144d29 0%, #1e6b3a 65%, #2e854d 100%);
+  color: #ffffff;
+  border-radius: 1rem;
+}
+
+.card-agri {
+  border: 1px solid #dfe8e1;
+  border-radius: 0.75rem;
+  box-shadow: 0 2px 8px rgba(20, 77, 41, 0.05);
+}
+
+.tier-row-active {
+  background-color: var(--agri-green-soft) !important;
+  font-weight: 600;
+}
+
+.product-thumb {
+  max-height: 210px;
+  object-fit: contain;
+  width: 100%;
+  background-color: #f8fbf8;
+  border-radius: 0.5rem;
+}
+
+@media (max-width: 576px) {
+  body {
+    font-size: 0.98rem;
+  }
+  .btn-lg-mobile {
+    width: 100%;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+    font-size: 1.05rem;
+  }
+}

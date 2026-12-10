@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{% if active_category and active_category.meta_title %}{{ active_category.meta_title }}{% else %}Danh mục phân bón bao 25 kg & giá sỉ | AgriLink{% endif %}{% endblock %}
+{% block meta_description %}{% if active_category and active_category.meta_description %}{{ active_category.meta_description }}{% else %}Tìm kiếm và so sánh giá sỉ theo bậc phân hữu cơ, NPK đóng bao 25 kg trực tiếp từ nhà sản xuất trên AgriLink.{% endif %}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h1 class="h3 fw-bold text-agri mb-1">
+      {% if active_category %}{{ active_category.name }}{% else %}Danh mục vật tư nông nghiệp & Bậc giá sỉ{% endif %}
+    </h1>
+    <p class="text-muted mb-0">Mua trực tiếp từ nhà sản xuất, tự động giảm đơn giá theo số lượng bao.</p>
+  </div>
+  <a href="{% url 'catalog:compare' %}" class="btn btn-outline-success fw-semibold">So sánh 2 bao 25 kg</a>
+</div>
+
+<form method="get" class="card card-agri p-3 bg-white mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold" for="filter-q">Từ khóa sản phẩm / nguồn gốc</label>
+      <input id="filter-q" type="text" name="q" value="{{ filters.q }}" class="form-control" placeholder="VD: phân hữu cơ, 25 kg, Cần Thơ...">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold" for="filter-cat">Danh mục</label>
+      <select id="filter-cat" name="danh_muc" class="form-select">
+        <option value="">Tất cả danh mục</option>
+        {% for cat in categories %}
+          <option value="{{ cat.slug }}" {% if filters.danh_muc == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold" for="filter-vendor">Nhà sản xuất</label>
+      <select id="filter-vendor" name="nha_ban" class="form-select">
+        <option value="">Tất cả</option>
+        {% for v in vendors %}
+          <option value="{{ v.slug }}" {% if filters.nha_ban == v.slug %}selected{% endif %}>{{ v.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-1">
+      <label class="form-label small fw-semibold" for="filter-weight">Bao (kg)</label>
+      <select id="filter-weight" name="quy_cach" class="form-select">
+        <option value="">Tất cả</option>
+        <option value="25" {% if filters.quy_cach == "25" %}selected{% endif %}>25 kg</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-agri w-100 fw-semibold">Lọc</button>
+      {% if has_filters %}
+        <a href="{% url 'catalog:product_list' %}" class="btn btn-outline-secondary">Bỏ lọc</a>
+      {% endif %}
+    </div>
+  </div>
+</form>
+
+{% if product_cards %}
+  <div class="row g-4">
+    {% for card in product_cards %}
+      <div class="col-md-6 col-lg-3">
+        <div class="card card-agri h-100 bg-white">
+          <img src="{{ card.product.image_url|default:'/static/img/bag-organic-green.svg' }}" alt="{{ card.product.get_effective_alt }}" class="product-thumb p-2">
+          <div class="card-body d-flex flex-column">
+            <span class="badge bg-agri-soft text-agri align-self-start mb-2">{{ card.product.vendor.name }}</span>
+            <h2 class="h6 fw-bold mb-1">
+              <a href="{% url 'catalog:product_detail' card.product.slug %}" class="text-decoration-none text-dark">{{ card.product.name }}</a>
+            </h2>
+            <div class="small text-muted mb-2">{{ card.product.unit_label }} · Còn {{ card.product.stock }} bao</div>
+            <div class="mb-2">
+              <div class="fw-bold text-agri fs-5">{{ card.min_price|intcomma }}đ – {{ card.max_price|intcomma }}đ<span class="fs-6 fw-normal text-muted">/bao</span></div>
+              <div class="small text-muted">Nguồn gốc: {{ card.product.origin|truncatechars:55 }}</div>
+            </div>
+            <div class="mt-auto pt-2 d-grid gap-2">
+              <a href="{% url 'catalog:product_detail' card.product.slug %}" class="btn btn-agri btn-sm fw-semibold">Xem bậc giá & Đặt mua</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card card-agri bg-white p-5 text-center">
+    <h2 class="h5 fw-bold mb-2">Không tìm thấy sản phẩm phù hợp với bộ lọc hiện tại</h2>
+    <p class="text-muted mb-3">Bạn có thể bỏ bộ lọc để xem toàn bộ vật tư bao 25 kg đang mở bán.</p>
+    <div>
+      <a href="{% url 'catalog:product_list' %}" class="btn btn-agri fw-semibold">Bỏ tất cả bộ lọc</a>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

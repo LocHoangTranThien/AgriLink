@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Sửa sản phẩm{% else %}Thêm sản phẩm mới{% endif %} | AgriLink{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="card card-agri bg-white p-4">
+      <h1 class="h4 fw-bold text-agri mb-3">
+        {% if is_edit %}Cập nhật sản phẩm: {{ product.name }}{% else %}Đăng sản phẩm bao 25 kg & Bậc giá sỉ{% endif %}
+      </h1>
+      <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+          {% for field in form %}
+            <div class="{% if field.name in 'description,meta_description' %}col-12{% else %}col-md-6{% endif %}">
+              {% if field.field.widget.input_type == "checkbox" %}
+                <div class="form-check mt-4">
+                  {{ field }}
+                  <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                </div>
+              {% else %}
+                <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              {% endif %}
+              {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="mt-4 d-flex gap-2">
+          <button type="submit" class="btn btn-agri fw-semibold px-4">Lưu sản phẩm</button>
+          <a href="{% url 'catalog:vendor_dashboard' %}" class="btn btn-outline-secondary">Quay lại</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

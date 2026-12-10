@@ -1,0 +1,80 @@
+<nav class="navbar navbar-expand-lg navbar-dark navbar-agri shadow-sm">
+  <div class="container">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'pages:home' %}">
+      <span>AgriLink</span>
+      <span class="badge bg-warning text-dark small">Vật tư Nông nghiệp</span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Mở menu">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'catalog:product_list' %}">Danh mục & Giá sỉ</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'catalog:compare' %}">So sánh bao 25 kg</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'groupbuy:campaign_list' %}">Gom đơn HTX</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'pages:guide_group_buy' %}">Hướng dẫn mua chung</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'orders:rfq_list' %}">Yêu cầu báo giá (RFQ)</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'pages:policies' %}">Chính sách & Khiếu nại</a>
+        </li>
+      </ul>
+
+      <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-2">
+        {% if user.is_authenticated %}
+          <li class="nav-item">
+            <a class="nav-link" href="{% url 'orders:cart_detail' %}">
+              Giỏ hàng <span class="badge bg-light text-dark">{{ cart_total_bags }}</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="{% url 'orders:order_list' %}">Đơn của tôi</a>
+          </li>
+          {% if user.is_seller %}
+            <li class="nav-item">
+              <a class="btn btn-sm btn-warning text-dark fw-semibold" href="{% url 'catalog:vendor_dashboard' %}">Quản lý gian hàng</a>
+            </li>
+          {% endif %}
+          {% if user.is_platform_admin %}
+            <li class="nav-item">
+              <a class="btn btn-sm btn-outline-light" href="{% url 'catalog:admin_moderation' %}">Quản trị sàn</a>
+            </li>
+          {% endif %}
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle fw-semibold" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+              {{ user.get_full_name|default:user.username }}
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><span class="dropdown-item-text small text-muted">{{ user.get_role_display }}</span></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="{% url 'accounts:profile' %}">Hồ sơ cá nhân</a></li>
+              <li><a class="dropdown-item" href="{% url 'orders:order_list' %}">Theo dõi đơn hàng</a></li>
+              <li>
+                <form method="post" action="{% url 'accounts:logout' %}" class="px-3 py-1">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger w-100">Đăng xuất</button>
+                </form>
+              </li>
+            </ul>
+          </li>
+        {% else %}
+          <li class="nav-item">
+            <a class="nav-link" href="{% url 'accounts:login' %}">Đăng nhập</a>
+          </li>
+          <li class="nav-item">
+            <a class="btn btn-sm btn-warning text-dark fw-semibold" href="{% url 'accounts:register' %}">Đăng ký</a>
+          </li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>

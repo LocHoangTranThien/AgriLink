@@ -1,0 +1,301 @@
+from django.core.management import call_command
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from accounts.models import User
+from catalog.models import Category, PriceTier, Product, Vendor
+from catalog.pricing import calculate_tier_pricing
+from groupbuy.models import GroupBuyCampaign, GroupBuyParticipation
+from groupbuy.services import close_campaign
+from orders.models import Cart, CartItem, Complaint, Order, PaymentTransaction
+
+
+class AgriLinkEndToEndTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo")
+
+    def test_m02_seed_demo_is_idempotent(self):
+        v_before = Vendor.objects.count()
+        p_before = Product.objects.count()
+        u_before = User.objects.count()
+        c_before = GroupBuyCampaign.objects.count()
+
+        call_command("seed_demo")
+
+        self.assertEqual(Vendor.objects.count(), v_before)
+        self.assertEqual(Product.objects.count(), p_before)
+        self.assertEqual(User.objects.count(), u_before)
+        self.assertEqual(GroupBuyCampaign.objects.count(), c_before)
+        self.assertEqual(v_before, 2)
+        self.assertEqual(p_before, 4)
+
+    def test_m03_m04_vendor_isolation_and_admin_moderation(self):
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        client = Client()
+        self.assertTrue(client.login(username="seller_phusa", password="Seller@123"))
+
+        # Nha ban B (Phu Sa) khong duoc sua san pham cua Nha ban A (Xanh)
+        resp = client.get(reverse("catalog:product_edit", args=[p_xanh.id]))
+        self.assertEqual(resp.status_code, 404)
+
+        # Admin co the vao trang quan tri va tao danh muc
+        admin_client = Client()
+        self.assertTrue(admin_client.login(username="admin", password="Admin@123"))
+        resp_admin = admin_client.post(
+            reverse("catalog:admin_moderation"),
+            {
+                "action": "create_category",
+                "code": "CAT-GIONG",
+                "name": "Hạt giống lúa chất lượng cao",
+                "description": "Danh mục kiểm thử",
+            },
+        )
+        self.assertEqual(resp_admin.status_code, 302)
+        self.assertTrue(Category.objects.filter(code="CAT-GIONG").exists())
+
+    def test_m05_catalog_filter_empty_and_compare_25kg(self):
+        client = Client()
+        resp = client.get(reverse("catalog:product_list"), {"q": "khong-ton-tai-xyz"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Bỏ tất cả bộ lọc")
+
+        p1 = Product.objects.get(sku="PBHC-25-XANH")
+        p2 = Product.objects.get(sku="PBHC-25-PHUSA")
+        cmp_resp = client.get(reverse("catalog:compare"), {"left": p1.id, "right": p2.id})
+        self.assertEqual(cmp_resp.status_code, 200)
+        self.assertContains(cmp_resp, p1.name)
+        self.assertContains(cmp_resp, p2.name)
+
+    def test_m06_tier_pricing_boundaries_9_10_49_50(self):
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        r9 = calculate_tier_pricing(p_xanh, 9)
+        r10 = calculate_tier_pricing(p_xanh, 10)
+        r49 = calculate_tier_pricing(p_xanh, 49)
+        r50 = calculate_tier_pricing(p_xanh, 50)
+
+        self.assertEqual(r9["unit_price"], 300000)
+        self.assertEqual(r9["subtotal"], 2700000)
+        self.assertEqual(r10["unit_price"], 285000)
+        self.assertEqual(r10["subtotal"], 2850000)
+        self.assertEqual(r49["unit_price"], 285000)
+        self.assertEqual(r50["unit_price"], 270000)
+        self.assertEqual(r50["subtotal"], 13500000)
+
+    def test_m07_m08_m14_split_cart_snapshot_stock_idempotency_and_cross_access(self):
+        buyer_an = User.objects.get(username="buyer_an")
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        p_phusa = Product.objects.get(sku="PBHC-25-PHUSA")
+        initial_xanh_stock = p_xanh.stock
+        initial_phusa_stock = p_phusa.stock
+
+        cart, _ = Cart.objects.get_or_create(user=buyer_an)
+        item_xanh = CartItem.objects.create(cart=cart, product=p_xanh, quantity=10)  # 285k * 10 = 2.850.000
+        CartItem.objects.create(cart=cart, product=p_phusa, quantity=2)  # 310k * 2 = 620.000
+
+        client = Client()
+        self.assertTrue(client.login(username="buyer_an", password="Buyer@123"))
+
+        cart_resp = client.get(reverse("orders:cart_detail"))
+        self.assertContains(cart_resp, f'id="tiers-item-{item_xanh.id}"')
+
+        post_data = {
+            "receiver_name": "Nguyễn Văn An",
+            "receiver_phone": "0911222333",
+            "delivery_mode": Order.DELIVERY_DOOR,
+            "delivery_address": "Vị Thủy, Hậu Giang",
+            "payment_method": Order.PAYMENT_COD,
+            "coupon_code": "HTX20K",
+            "note": "Giao giờ hành chính",
+            "idempotency_key": "KEY-TEST-DOUBLE-SUBMIT",
+        }
+        resp1 = client.post(reverse("orders:checkout"), post_data)
+        self.assertEqual(resp1.status_code, 302)
+
+        orders = list(Order.objects.filter(buyer=buyer_an).order_by("vendor_id"))
+        self.assertEqual(len(orders), 2)
+
+        # Bam dat lan 2 voi cung idempotency_key khong tao don trung
+        CartItem.objects.create(cart=cart, product=p_xanh, quantity=1)
+        resp2 = client.post(reverse("orders:checkout"), post_data)
+        self.assertEqual(resp2.status_code, 302)
+        self.assertEqual(Order.objects.filter(buyer=buyer_an).count(), 2)
+
+        p_xanh.refresh_from_db()
+        p_phusa.refresh_from_db()
+        self.assertEqual(p_xanh.stock, initial_xanh_stock - 10)
+        self.assertEqual(p_phusa.stock, initial_phusa_stock - 2)
+
+        # COD moi dat van chua thu tien (M09)
+        order_xanh = Order.objects.get(buyer=buyer_an, vendor=p_xanh.vendor)
+        self.assertEqual(order_xanh.payment_status, Order.PAY_UNPAID)
+
+        # Thay doi bang gia san pham sau khi mua -> don cu van giu don gia snapshot 285.000d
+        PriceTier.objects.filter(product=p_xanh, min_qty=10).update(unit_price=299000)
+        self.assertEqual(order_xanh.items.first().unit_price, 285000)
+
+        # Khach B khong mo duoc don Khach A (M14)
+        client_b = Client()
+        self.assertTrue(client_b.login(username="buyer_binh", password="Buyer@123"))
+        resp_cross_buyer = client_b.get(reverse("orders:order_detail", args=[order_xanh.order_code]))
+        self.assertEqual(resp_cross_buyer.status_code, 403)
+
+        # Shop B (Phu Sa) khong mo duoc hay cap nhat don Shop A (Xanh) (M08 & M14)
+        client_shop_b = Client()
+        self.assertTrue(client_shop_b.login(username="seller_phusa", password="Seller@123"))
+        self.assertEqual(
+            client_shop_b.get(reverse("orders:order_detail", args=[order_xanh.order_code])).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_shop_b.post(
+                reverse("orders:vendor_order_update", args=[order_xanh.order_code]),
+                {"order_status": Order.STATUS_CONFIRMED},
+            ).status_code,
+            403,
+        )
+
+        # Vuot ton kho bi chan
+        cart.items.all().delete()
+        CartItem.objects.create(cart=cart, product=p_xanh, quantity=p_xanh.stock + 50)
+        resp_over = client.post(
+            reverse("orders:checkout"),
+            {**post_data, "idempotency_key": "KEY-OVER-STOCK"},
+        )
+        self.assertEqual(resp_over.status_code, 200)
+        self.assertContains(resp_over, "chỉ còn")
+
+    def test_m09_payment_reconciliation_matched_mismatched_and_duplicate(self):
+        buyer = User.objects.get(username="buyer_an")
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        order = Order.objects.create(
+            order_code="AGL-TEST-PAY-01",
+            buyer=buyer,
+            vendor=p_xanh.vendor,
+            delivery_address="Cần Thơ",
+            receiver_name="An",
+            receiver_phone="0911222333",
+            payment_method=Order.PAYMENT_TRANSFER,
+            order_status=Order.STATUS_PENDING,
+            payment_status=Order.PAY_PENDING_VERIFY,
+            subtotal_amount=2850000,
+            shipping_fee=60000,
+            total_amount=2910000,
+        )
+        client = Client()
+        self.assertTrue(client.login(username="buyer_an", password="Buyer@123"))
+        url = reverse("orders:payment_test_order", args=[order.order_code])
+
+        # Ca 2: Sai so tien -> mismatched (cho kiem tra)
+        client.post(url, {"scenario": "mismatched", "callback_event_id": "EVT-MISMATCH-1"})
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PAY_MISMATCHED)
+
+        # Ca 1: Dung ma & dung tien -> paid
+        client.post(url, {"scenario": "matched", "callback_event_id": "EVT-MATCH-1"})
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PAY_PAID)
+        tx_count_before = PaymentTransaction.objects.filter(order=order).count()
+
+        # Ca 3: Thong bao lap -> bo qua, khong ghi nhan trung
+        client.post(url, {"scenario": "duplicate"})
+        self.assertEqual(PaymentTransaction.objects.filter(order=order).count(), tx_count_before)
+
+    def test_m10_m11_group_buy_edit_unlock_close_expire_and_idempotency(self):
+        c1 = GroupBuyCampaign.objects.get(code="GOM-HTX-TANPHU-01")
+        buyer_binh = User.objects.get(username="buyer_binh")
+        initial_stock = c1.product.stock
+
+        client_binh = Client()
+        self.assertTrue(client_binh.login(username="buyer_binh", password="Buyer@123"))
+
+        # Ho Binh dang ky 3 bao roi sua len 5 bao (95 + 5 = 100 -> mo xac nhan!)
+        client_binh.post(reverse("groupbuy:participate", args=[c1.slug]), {"quantity": 3})
+        client_binh.post(reverse("groupbuy:participate", args=[c1.slug]), {"quantity": 5})
+
+        self.assertEqual(GroupBuyParticipation.objects.filter(campaign=c1, buyer=buyer_binh).count(), 1)
+        part_binh = GroupBuyParticipation.objects.get(campaign=c1, buyer=buyer_binh)
+        self.assertEqual(part_binh.registered_qty, 5)
+
+        c1.refresh_from_db()
+        self.assertEqual(c1.registered_qty, 100)
+        self.assertEqual(c1.status, GroupBuyCampaign.STATUS_CONFIRMING)
+
+        # Tat ca 3 ho xac nhan; Binh xac nhan 2 lan khong cong trung
+        for uname in ("htx_tanphu", "buyer_an", "buyer_binh"):
+            cli = Client()
+            cli.login(username=uname, password="Buyer@123")
+            cli.post(reverse("groupbuy:confirm", args=[c1.slug]))
+        client_binh.post(reverse("groupbuy:confirm", args=[c1.slug]))
+
+        c1.refresh_from_db()
+        self.assertEqual(c1.confirmed_qty, 100)
+
+        # Chot dot gom (lan 1 tao 3 don, lan 2 idempotent khong tao them)
+        seller_cli = Client()
+        self.assertTrue(seller_cli.login(username="seller_xanh", password="Seller@123"))
+        seller_cli.post(reverse("groupbuy:close_campaign", args=[c1.slug]), {"action": "close"})
+        seller_cli.post(reverse("groupbuy:close_campaign", args=[c1.slug]), {"action": "close"})
+
+        c1.refresh_from_db()
+        self.assertEqual(c1.status, GroupBuyCampaign.STATUS_CLOSED_SUCCESS)
+        self.assertEqual(Order.objects.filter(group_buy=c1).count(), 3)
+        c1.product.refresh_from_db()
+        self.assertEqual(c1.product.stock, initial_stock - 100)
+
+        # Dot het han o 90/100 bao: dong dot, khong tao don
+        c2 = GroupBuyCampaign.objects.get(code="GOM-HTX-DAUHOI-90")
+        res_exp = close_campaign(campaign=c2)
+        self.assertEqual(res_exp["status"], GroupBuyCampaign.STATUS_CLOSED_EXPIRED)
+        self.assertEqual(res_exp["orders_created"], 0)
+        self.assertEqual(Order.objects.filter(group_buy=c2).count(), 0)
+
+    def test_m12_m14_seo_guide_and_complaint_policy(self):
+        client = Client()
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        resp_prod = client.get(reverse("catalog:product_detail", args=[p_xanh.slug]))
+        self.assertContains(resp_prod, "<h1")
+        self.assertContains(resp_prod, 'name="description"')
+        self.assertContains(resp_prod, f'alt="{p_xanh.get_effective_alt()}"')
+
+        resp_guide = client.get(reverse("pages:guide_group_buy"))
+        self.assertEqual(resp_guide.status_code, 200)
+        self.assertContains(resp_guide, "GOM-HTX-TANPHU-01")
+
+        # Gui khieu nai theo ma don
+        resp_policy = client.post(
+            reverse("pages:policies"),
+            {
+                "order_code": "AGL-DEMO-404",
+                "reporter_name": "Nguyễn Văn An",
+                "reporter_phone": "0911222333",
+                "reason": Complaint.REASON_SHORT,
+                "description": "Thiếu 1 bao khi nhận tại điểm HTX.",
+            },
+        )
+        self.assertEqual(resp_policy.status_code, 302)
+        self.assertTrue(Complaint.objects.filter(order_code="AGL-DEMO-404").exists())
+
+    def test_all_primary_pages_render_200(self):
+        client = Client()
+        for url in [
+            reverse("pages:home"),
+            reverse("pages:guide_group_buy"),
+            reverse("pages:policies"),
+            reverse("catalog:product_list"),
+            reverse("catalog:compare"),
+            reverse("groupbuy:campaign_list"),
+            reverse("accounts:login"),
+            reverse("accounts:register"),
+        ]:
+            self.assertEqual(client.get(url).status_code, 200, f"Failed on {url}")
+
+        self.assertTrue(client.login(username="seller_xanh", password="Seller@123"))
+        for url in [
+            reverse("catalog:vendor_dashboard"),
+            reverse("catalog:product_create"),
+            reverse("orders:vendor_orders"),
+            reverse("groupbuy:campaign_create"),
+            reverse("orders:rfq_list"),
+        ]:
+            self.assertEqual(client.get(url).status_code, 200, f"Failed on {url}")

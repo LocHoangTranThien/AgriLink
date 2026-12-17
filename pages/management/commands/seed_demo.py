@@ -4,9 +4,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import User
-from catalog.models import Category, PriceTier, Product, Vendor
+from catalog.models import Category, PriceTier, Product, Vendor, VendorReview
 from groupbuy.models import GroupBuyCampaign, GroupBuyParticipation
-from orders.models import Coupon, RFQRequest
+from orders.models import Coupon, Order, OrderItem, RFQRequest
 
 
 class Command(BaseCommand):
@@ -383,6 +383,93 @@ class Command(BaseCommand):
                 "vendor_note": "Đã chiết khấu thêm cho lô 120 bao, giao nguyên xe tận kho HTX.",
             },
         )
+
+        # 8. Don hang hoan tat va danh gia mau cho bang xep hang nha ban
+        sample_reviews = [
+            {
+                "order_code": "AGL-SEED-REV-01",
+                "buyer": htx_tanphu,
+                "vendor": vendor_xanh,
+                "product": products_by_sku["PBHC-25-XANH"],
+                "qty": 20,
+                "unit_price": 285000,
+                "rating": 5,
+                "delivery_rating": 5,
+                "quality_rating": 5,
+                "comment": "Giao về kho HTX đúng giờ, bao 25 kg khô ráo, đủ cân.",
+                "seller_reply": "Cảm ơn HTX Tân Phú đã tin dùng lô hàng vụ Đông Xuân!",
+            },
+            {
+                "order_code": "AGL-SEED-REV-02",
+                "buyer": buyer_binh,
+                "vendor": vendor_xanh,
+                "product": products_by_sku["NPK-25-XANH"],
+                "qty": 10,
+                "unit_price": 345000,
+                "rating": 5,
+                "delivery_rating": 4,
+                "quality_rating": 5,
+                "comment": "Hạt phân đồng đều, tư vấn kỹ thuật rõ ràng.",
+                "seller_reply": "",
+            },
+            {
+                "order_code": "AGL-SEED-REV-03",
+                "buyer": htx_tanphu,
+                "vendor": vendor_phusa,
+                "product": products_by_sku["PBHC-25-PHUSA"],
+                "qty": 12,
+                "unit_price": 292000,
+                "rating": 4,
+                "delivery_rating": 4,
+                "quality_rating": 4,
+                "comment": "Chất lượng ổn, giao trễ hơn hẹn nửa ngày do mưa.",
+                "seller_reply": "Cảm ơn góp ý của HTX, xưởng sẽ chủ động xe sớm hơn.",
+            },
+        ]
+        for sr in sample_reviews:
+            subtotal = sr["qty"] * sr["unit_price"]
+            order_obj, _ = Order.objects.update_or_create(
+                order_code=sr["order_code"],
+                defaults={
+                    "buyer": sr["buyer"],
+                    "vendor": sr["vendor"],
+                    "source_type": Order.SOURCE_DIRECT,
+                    "delivery_mode": Order.DELIVERY_HTX,
+                    "delivery_address": sr["buyer"].address or "Kho HTX",
+                    "receiver_name": sr["buyer"].get_full_name().strip() or sr["buyer"].username,
+                    "receiver_phone": sr["buyer"].phone or "0900000000",
+                    "payment_method": Order.PAYMENT_COD,
+                    "order_status": Order.STATUS_COMPLETED,
+                    "payment_status": Order.PAY_PAID,
+                    "subtotal_amount": subtotal,
+                    "shipping_fee": 15000,
+                    "discount_amount": 0,
+                    "total_amount": subtotal + 15000,
+                },
+            )
+            if not order_obj.items.exists():
+                OrderItem.objects.create(
+                    order=order_obj,
+                    product=sr["product"],
+                    product_name_snapshot=sr["product"].name,
+                    sku_snapshot=sr["product"].sku,
+                    quantity=sr["qty"],
+                    unit_price=sr["unit_price"],
+                    line_total=subtotal,
+                )
+            VendorReview.objects.update_or_create(
+                order=order_obj,
+                defaults={
+                    "vendor": sr["vendor"],
+                    "buyer": sr["buyer"],
+                    "rating": sr["rating"],
+                    "delivery_rating": sr["delivery_rating"],
+                    "quality_rating": sr["quality_rating"],
+                    "comment": sr["comment"],
+                    "seller_reply": sr["seller_reply"],
+                    "replied_at": now if sr["seller_reply"] else None,
+                },
+            )
 
         self.stdout.write(
             self.style.SUCCESS(

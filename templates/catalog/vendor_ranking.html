@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Bảng xếp hạng & Đánh giá nhà bán | AgriLink{% endblock %}
+{% block meta_description %}Xem bảng xếp hạng uy tín các nhà sản xuất vật tư nông nghiệp trên AgriLink dựa trên đánh giá thực tế từ đơn hàng đã hoàn tất.{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h1 class="h3 fw-bold text-agri mb-1">Bảng xếp hạng uy tín nhà bán</h1>
+    <p class="text-muted mb-0">Tổng hợp từ đánh giá thực tế của hộ nông dân và HTX trên các đơn hàng đã hoàn tất.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="?sap_xep=rating" class="btn btn-sm {% if sort_by == 'rating' %}btn-agri{% else %}btn-outline-success{% endif %}">Điểm sao cao nhất</a>
+    <a href="?sap_xep=reviews" class="btn btn-sm {% if sort_by == 'reviews' %}btn-agri{% else %}btn-outline-success{% endif %}">Nhiều đánh giá nhất</a>
+    <a href="?sap_xep=orders" class="btn btn-sm {% if sort_by == 'orders' %}btn-agri{% else %}btn-outline-success{% endif %}">Nhiều đơn hoàn tất</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% for item in ranked_vendors %}
+    <div class="col-12">
+      <div class="card card-agri bg-white p-3 p-md-4">
+        <div class="row g-3 align-items-center">
+          <div class="col-auto">
+            <div class="rank-badge {% if item.rank == 1 %}rank-top{% endif %}" aria-label="Hạng {{ item.rank }}">
+              #{{ item.rank }}
+            </div>
+          </div>
+          <div class="col-md">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <h2 class="h5 fw-bold mb-0">
+                <a href="{% url 'catalog:vendor_detail' item.vendor.slug %}" class="text-decoration-none text-dark">{{ item.vendor.name }}</a>
+              </h2>
+              <span class="state-pill">✓ Gian hàng đã duyệt</span>
+              <span class="badge bg-light text-dark border">{{ item.vendor.province }}</span>
+            </div>
+            <p class="small text-muted mb-2">{{ item.vendor.description|default:"Nhà sản xuất vật tư nông nghiệp trực tiếp." }}</p>
+            <div class="d-flex flex-wrap gap-3 small">
+              <span><strong>{{ item.active_products_count }}</strong> sản phẩm đang bán</span>
+              <span><strong>{{ item.completed_orders_count }}</strong> đơn hoàn tất</span>
+              <span>Giao hàng: <strong>{{ item.avg_delivery|floatformat:1 }}★</strong></span>
+              <span>Chất lượng: <strong>{{ item.avg_quality|floatformat:1 }}★</strong></span>
+            </div>
+          </div>
+          <div class="col-md-auto text-md-end">
+            <div class="mb-2">
+              {% if item.review_count > 0 %}
+                <span class="star-score fs-4 fw-bold">★ {{ item.avg_rating|floatformat:1 }}</span>
+                <span class="small text-muted">({{ item.review_count }} đánh giá)</span>
+              {% else %}
+                <span class="small text-muted">Chưa có đánh giá</span>
+              {% endif %}
+            </div>
+            <div class="d-flex flex-wrap gap-2 justify-content-md-end">
+              <a href="{% url 'catalog:vendor_detail' item.vendor.slug %}" class="btn btn-sm btn-agri">Xem hồ sơ & Đánh giá</a>
+              <a href="{% url 'catalog:product_list' %}?nha_ban={{ item.vendor.slug }}" class="btn btn-sm btn-outline-success">Xem sản phẩm</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  {% empty %}
+    <div class="col-12">
+      <div class="card card-agri bg-white p-4 text-center text-muted">Chưa có gian hàng nào được duyệt.</div>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

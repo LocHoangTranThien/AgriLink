@@ -5,9 +5,34 @@
 <nav class="crumb" aria-label="Đường dẫn"><a href="{% url 'catalog:product_list' %}">Danh mục vật tư</a> / <a href="{% url 'catalog:product_list' %}?danh_muc={{ product.category.slug }}">{{ product.category.name }}</a></nav>
 <div class="detail-layout">
   <section><div class="product-photo"><img src="{{ product.get_display_image_url }}" alt="{{ product.get_effective_alt }}"><span>{{ product.unit_label }}</span></div>
-    <div class="sheet"><h2>Nhà sản xuất và nguồn gốc</h2><p class="maker-name">{{ product.vendor.name }}</p>
-      {% if product.vendor.is_approved %}<span class="state-pill">✓ Gian hàng đã duyệt</span>{% endif %}
+    <div class="sheet"><h2>Nhà sản xuất và nguồn gốc</h2>
+      <p class="maker-name"><a href="{% url 'catalog:vendor_detail' product.vendor.slug %}" class="text-decoration-none text-dark">{{ product.vendor.name }}</a></p>
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        {% if product.vendor.is_approved %}<span class="state-pill">✓ Gian hàng đã duyệt</span>{% endif %}
+        {% if vendor_summary.review_count > 0 %}
+          <a href="{% url 'catalog:vendor_detail' product.vendor.slug %}" class="rating-pill text-decoration-none">
+            ★ {{ vendor_summary.avg_rating|floatformat:1 }} ({{ vendor_summary.review_count }} đánh giá · {{ vendor_summary.completed_orders_count }} đơn xong)
+          </a>
+        {% else %}
+          <a href="{% url 'catalog:vendor_detail' product.vendor.slug %}" class="badge bg-light text-dark border text-decoration-none">Xem hồ sơ gian hàng</a>
+        {% endif %}
+      </div>
       <dl class="facts"><dt>Địa phương</dt><dd>{{ product.vendor.province }}</dd><dt>Nguồn gốc công bố</dt><dd>{{ product.origin }}</dd><dt>Thành phần</dt><dd>{{ product.npk_or_nutrient_info|default:"Theo nhãn bao bì" }}</dd><dt>Cách nhận hàng</dt><dd>{{ product.delivery_methods }}</dd></dl>
+      {% if vendor_reviews %}
+        <div class="border-top mt-3 pt-2">
+          <div class="small fw-bold mb-2">Đánh giá gần đây về nhà bán</div>
+          {% for rev in vendor_reviews %}
+            <div class="small mb-2 pb-2 border-bottom">
+              <div class="d-flex justify-content-between">
+                <strong>{{ rev.buyer.get_full_name|default:rev.buyer.username }}</strong>
+                <span class="star-score fw-bold">★ {{ rev.rating }}/5</span>
+              </div>
+              {% if rev.comment %}<div class="text-muted">{{ rev.comment|truncatechars:110 }}</div>{% endif %}
+            </div>
+          {% endfor %}
+          <a href="{% url 'catalog:vendor_detail' product.vendor.slug %}" class="small fw-semibold">Xem tất cả đánh giá gian hàng →</a>
+        </div>
+      {% endif %}
     </div>
   </section>
   <section class="sheet purchase"><p class="maker">{{ product.category.name }} · {{ product.sku }}</p>

@@ -1,7 +1,9 @@
 from decimal import Decimal
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Avg, Count, FloatField, Q, Value
+from django.db.models.functions import Coalesce
 
 
 class Category(models.Model):
@@ -50,6 +52,70 @@ class Vendor(models.Model):
     def __str__(self) -> str:
         status = "Đã duyệt" if self.is_approved else "Chờ duyệt"
         return f"{self.name} ({status})"
+
+    @property
+    def rating_summary(self) -> dict:
+        cached = getattr(self, "_rating_summary_cache", None)
+        if cached is not None:
+            return cached
+        agg = self.reviews.aggregate(
+            avg_rating=Coalesce(Avg("rating"), Value(0.0), output_field=FloatField()),
+            avg_delivery=Coalesce(Avg("delivery_rating"), Value(0.0), output_field=FloatField()),
+            avg_quality=Coalesce(Avg("quality_rating"), Value(0.0), output_field=FloatField()),
+            review_count=Count("id"),
+        )
+        completed_orders = self.orders.filter(order_status="completed").count()
+        summary = {
+            "avg_rating": round(float(agg["avg_rating"] or 0.0), 1),
+            "avg_delivery": round(float(agg["avg_delivery"] or 0.0), 1),
+            "avg_quality": round(float(agg["avg_quality"] or 0.0), 1),
+            "review_count": int(agg["review_count"] or 0),
+            "completed_orders_count": completed_orders,
+        }
+        self._rating_summary_cache = summary
+        return summary
+
+
+def attach_vendor_ratings(vendors) -> dict[int, dict]:
+    """Nạp hàng loạt điểm đánh giá và số đơn hoàn tất cho danh sách Vendor để tránh N+1 query."""
+    vendor_list = list(vendors)
+    if not vendor_list:
+        return {}
+    vendor_ids = [v.id for v in vendor_list]
+    review_rows = (
+        VendorReview.objects.filter(vendor_id__in=vendor_ids)
+        .values("vendor_id")
+        .annotate(
+            avg_rating=Coalesce(Avg("rating"), Value(0.0), output_field=FloatField()),
+            avg_delivery=Coalesce(Avg("delivery_rating"), Value(0.0), output_field=FloatField()),
+            avg_quality=Coalesce(Avg("quality_rating"), Value(0.0), output_field=FloatField()),
+            review_count=Count("id"),
+        )
+    )
+    review_map = {row["vendor_id"]: row for row in review_rows}
+
+    from orders.models import Order
+
+    order_rows = (
+        Order.objects.filter(vendor_id__in=vendor_ids, order_status=Order.STATUS_COMPLETED)
+        .values("vendor_id")
+        .annotate(completed_count=Count("id"))
+    )
+    order_map = {row["vendor_id"]: row["completed_count"] for row in order_rows}
+
+    summaries = {}
+    for v in vendor_list:
+        r = review_map.get(v.id, {})
+        summary = {
+            "avg_rating": round(float(r.get("avg_rating") or 0.0), 1),
+            "avg_delivery": round(float(r.get("avg_delivery") or 0.0), 1),
+            "avg_quality": round(float(r.get("avg_quality") or 0.0), 1),
+            "review_count": int(r.get("review_count") or 0),
+            "completed_orders_count": int(order_map.get(v.id, 0)),
+        }
+        v._rating_summary_cache = summary
+        summaries[v.id] = summary
+    return summaries
 
 
 class Product(models.Model):
@@ -141,3 +207,60 @@ class PriceTier(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product.sku}: {self.label()} -> {self.unit_price:,}đ"
+
+
+class VendorReview(models.Model):
+    """Đánh giá thực tế của người mua dành cho gian hàng sau khi đơn hoàn tất."""
+
+    vendor = models.ForeignKey(Vendor, on_delete=models.CASCADE, related_name="reviews")
+    order = models.OneToOneField(
+        "orders.Order",
+        on_delete=models.CASCADE,
+        related_name="review",
+    )
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="vendor_reviews",
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="Điểm hài lòng chung (1–5 sao).",
+    )
+    delivery_rating = models.PositiveSmallIntegerField(
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="Điểm giao hàng đúng hẹn (1–5 sao).",
+    )
+    quality_rating = models.PositiveSmallIntegerField(
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="Điểm chất lượng sản phẩm & bao bì (1–5 sao).",
+    )
+    comment = models.TextField(blank=True)
+    seller_reply = models.TextField(blank=True)
+    replied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Đánh giá nhà bán"
+        verbose_name_plural = "Đánh giá nhà bán"
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(rating__gte=1) & models.Q(rating__lte=5),
+                name="vendor_review_rating_1_5",
+            ),
+            models.CheckConstraint(
+                check=models.Q(delivery_rating__gte=1) & models.Q(delivery_rating__lte=5),
+                name="vendor_review_delivery_1_5",
+            ),
+            models.CheckConstraint(
+                check=models.Q(quality_rating__gte=1) & models.Q(quality_rating__lte=5),
+                name="vendor_review_quality_1_5",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.vendor.name} - {self.rating}★ ({self.order.order_code})"

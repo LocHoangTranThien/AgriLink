@@ -48,6 +48,25 @@
         <td>{{ right.product.vendor.name }} ({{ right.product.vendor.province }})</td>
       </tr>
       <tr>
+        <td class="fw-semibold">Uy tín & Đánh giá nhà bán</td>
+        <td>
+          {% if left.product.vendor.rating_summary.review_count > 0 %}
+            <span class="rating-pill">★ {{ left.product.vendor.rating_summary.avg_rating|floatformat:1 }}</span>
+            <span class="small text-muted">({{ left.product.vendor.rating_summary.review_count }} đánh giá · {{ left.product.vendor.rating_summary.completed_orders_count }} đơn xong)</span>
+          {% else %}
+            <span class="small text-muted">Chưa có đánh giá</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if right.product.vendor.rating_summary.review_count > 0 %}
+            <span class="rating-pill">★ {{ right.product.vendor.rating_summary.avg_rating|floatformat:1 }}</span>
+            <span class="small text-muted">({{ right.product.vendor.rating_summary.review_count }} đánh giá · {{ right.product.vendor.rating_summary.completed_orders_count }} đơn xong)</span>
+          {% else %}
+            <span class="small text-muted">Chưa có đánh giá</span>
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
         <td class="fw-semibold">Quy cách & Tồn kho</td>
         <td>{{ left.product.unit_label }} · Còn {{ left.product.stock }} bao</td>
         <td>{{ right.product.unit_label }} · Còn {{ right.product.stock }} bao</td>

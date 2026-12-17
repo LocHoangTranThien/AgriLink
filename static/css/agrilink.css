@@ -215,3 +215,7 @@ dialog form { display:flex; flex-wrap:wrap; justify-content:space-between; gap:1
 .cat-pill:hover { border-color:var(--green); background:var(--mint); color:var(--forest); }
 .cat-pill b { background:var(--mint); color:var(--forest); border-radius:999px; padding:1px 8px; font-size:.82rem; flex-shrink:0; }
 .pager { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:1rem; margin-top:1.5rem; }
+.star-score { color:#b45309; font-variant-numeric:tabular-nums; }
+.rating-pill { display:inline-flex; align-items:center; gap:.3rem; padding:2px 8px; border-radius:999px; background:#fef3c7; color:#92400e; font-size:.82rem; font-weight:700; }
+.rank-badge { width:48px; height:48px; border-radius:12px; display:grid; place-items:center; font-weight:800; font-size:1.1rem; background:var(--mint); color:var(--forest); border:1.5px solid var(--control); }
+.rank-badge.rank-top { background:#fef3c7; color:#92400e; border-color:#d97706; }

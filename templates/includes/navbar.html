@@ -2,8 +2,9 @@
   <div class="container head-inner">
     <a class="wordmark" href="{% url 'pages:home' %}" aria-label="AgriLink, trang chủ"><span class="brand-mark" aria-hidden="true"></span>AgriLink</a>
     <nav class="main-links" aria-label="Điều hướng chính">
-      <a href="{% url 'catalog:product_list' %}" {% if request.resolver_match.namespace == 'catalog' %}aria-current="location"{% endif %}>Vật tư nông nghiệp</a>
+      <a href="{% url 'catalog:product_list' %}" {% if request.resolver_match.url_name == 'product_list' %}aria-current="location"{% endif %}>Vật tư nông nghiệp</a>
       <a href="{% url 'groupbuy:campaign_list' %}" {% if request.resolver_match.namespace == 'groupbuy' %}aria-current="location"{% endif %}>Gom đơn HTX</a>
+      <a href="{% url 'catalog:vendor_ranking' %}" {% if request.resolver_match.url_name == 'vendor_ranking' %}aria-current="location"{% endif %}>Xếp hạng nhà bán</a>
       <a href="{% url 'catalog:compare' %}">So sánh giá</a>
     </nav>
     <div class="head-actions">
@@ -16,7 +17,7 @@
           {% if user.is_seller %}<a href="{% url 'catalog:vendor_dashboard' %}">Quản lý gian hàng</a>{% endif %}
           {% if user.is_platform_admin %}<a href="{% url 'catalog:admin_moderation' %}">Quản trị sàn</a>{% endif %}
           {% else %}<a href="{% url 'accounts:login' %}">Đăng nhập</a><a href="{% url 'accounts:register' %}">Tạo tài khoản</a>{% endif %}
-          <a href="{% url 'catalog:product_list' %}">Danh mục vật tư</a><a href="{% url 'catalog:compare' %}">So sánh giá</a>
+          <a href="{% url 'catalog:product_list' %}">Danh mục vật tư</a><a href="{% url 'catalog:vendor_ranking' %}">Xếp hạng nhà bán</a><a href="{% url 'catalog:compare' %}">So sánh giá</a>
           <a href="{% url 'orders:rfq_list' %}">Hỏi giá mua số lượng lớn</a>
           <a href="{% url 'pages:guide_group_buy' %}">Hướng dẫn mua chung</a>
           <a href="{% url 'pages:policies' %}">Chính sách và hỗ trợ</a>

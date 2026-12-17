@@ -15,11 +15,18 @@
       {% else %}
         <span class="badge bg-warning text-dark">Chờ duyệt gian hàng</span>
       {% endif %}
+      · Uy tín:
+      {% if vendor.rating_summary.review_count > 0 %}
+        <span class="rating-pill">★ {{ vendor.rating_summary.avg_rating|floatformat:1 }} ({{ vendor.rating_summary.review_count }} đánh giá)</span>
+      {% else %}
+        <span>Chưa có đánh giá</span>
+      {% endif %}
     </div>
   </div>
   <div class="d-flex flex-wrap gap-2">
     <a href="{% url 'catalog:product_create' %}" class="btn btn-agri fw-semibold">+ Đăng sản phẩm mới</a>
     <a href="{% url 'orders:vendor_orders' %}" class="btn btn-outline-success fw-semibold">Xử lý đơn hàng</a>
+    <a href="{% url 'catalog:vendor_detail' vendor.slug %}" class="btn btn-outline-success fw-semibold">Xem & Trả lời đánh giá</a>
     <a href="{% url 'groupbuy:campaign_create' %}" class="btn btn-outline-primary fw-semibold">+ Mở đợt gom HTX</a>
     <a href="{% url 'orders:rfq_list' %}" class="btn btn-outline-secondary fw-semibold">Phiếu hỏi giá</a>
   </div>

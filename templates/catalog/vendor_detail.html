@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ vendor.name }} · Đánh giá & Sản phẩm | AgriLink{% endblock %}
+{% block meta_description %}Xem điểm đánh giá uy tín, phản hồi thực tế từ nông dân/HTX và bảng giá sản phẩm của {{ vendor.name }} ({{ vendor.province }}).{% endblock %}
+
+{% block content %}
+<nav class="crumb" aria-label="Đường dẫn">
+  <a href="{% url 'catalog:product_list' %}">Danh mục vật tư</a> /
+  <a href="{% url 'catalog:vendor_ranking' %}">Xếp hạng nhà bán</a> /
+  <span>{{ vendor.name }}</span>
+</nav>
+
+<div class="card card-agri bg-white p-4 mb-4">
+  <div class="row g-4 align-items-center">
+    <div class="col-lg-7">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge bg-agri-soft text-agri">{{ vendor.code }}</span>
+        {% if vendor.is_approved %}<span class="state-pill">✓ Gian hàng đã duyệt</span>{% endif %}
+      </div>
+      <h1 class="h3 fw-bold text-agri mb-2">{{ vendor.name }}</h1>
+      <p class="text-muted mb-2">{{ vendor.description }}</p>
+      <div class="small text-muted">
+        <strong>Địa phương:</strong> {{ vendor.province }} ·
+        <strong>Địa chỉ:</strong> {{ vendor.address|default:"Đang cập nhật" }} ·
+        <strong>GPKD:</strong> {{ vendor.business_license|default:"Đã xác thực" }}
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="p-3 rounded bg-agri-soft border border-success-subtle">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div>
+            <div class="small text-muted">Điểm uy tín trung bình</div>
+            <div class="fs-2 fw-bold star-score">
+              {% if summary.review_count > 0 %}
+                ★ {{ summary.avg_rating|floatformat:1 }} <small class="fs-6 text-muted">/ 5</small>
+              {% else %}
+                Chưa có đánh giá
+              {% endif %}
+            </div>
+          </div>
+          <div class="text-end small">
+            <div><strong>{{ summary.review_count }}</strong> lượt đánh giá</div>
+            <div><strong>{{ summary.completed_orders_count }}</strong> đơn hoàn tất</div>
+          </div>
+        </div>
+        {% if summary.review_count > 0 %}
+          <div class="d-flex justify-content-between small border-top pt-2 mb-2">
+            <span>Giao đúng hẹn: <strong>{{ summary.avg_delivery|floatformat:1 }}★</strong></span>
+            <span>Chất lượng bao bì: <strong>{{ summary.avg_quality|floatformat:1 }}★</strong></span>
+          </div>
+        {% endif %}
+        {% for row in star_breakdown %}
+          <div class="d-flex align-items-center gap-2 small mb-1">
+            <span style="width: 34px;">{{ row.star }}★</span>
+            <div class="progress flex-grow-1" style="height: 8px;">
+              <div class="progress-bar bg-warning" style="width: {{ row.percent }}%;"></div>
+            </div>
+            <span class="text-muted" style="width: 28px; text-align: right;">{{ row.count }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <h2 class="h5 fw-bold text-agri mb-3">Đánh giá từ người mua thực tế ({{ reviews|length }})</h2>
+    {% for rev in reviews %}
+      <div class="review-card card card-agri bg-white p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+          <div>
+            <strong>{{ rev.buyer.get_full_name|default:rev.buyer.username }}</strong>
+            <span class="badge bg-light text-dark border ms-1">✓ Đã mua · {{ rev.order.order_code }}</span>
+          </div>
+          <span class="star-score fw-bold">★ {{ rev.rating }}/5</span>
+        </div>
+        <div class="small text-muted mb-2">
+          Giao hàng: {{ rev.delivery_rating }}★ · Chất lượng: {{ rev.quality_rating }}★ · {{ rev.created_at|date:"d/m/Y" }}
+        </div>
+        {% if rev.comment %}<p class="mb-2">{{ rev.comment }}</p>{% endif %}
+
+        {% if rev.seller_reply %}
+          <div class="p-2 rounded bg-agri-soft small border-start border-3 border-success">
+            <strong class="text-agri">Phản hồi từ {{ vendor.name }}:</strong> {{ rev.seller_reply }}
+          </div>
+        {% elif is_owner or user.is_platform_admin %}
+          <form method="post" class="mt-2">
+            {% csrf_token %}
+            <input type="hidden" name="review_id" value="{{ rev.id }}">
+            <div class="input-group input-group-sm">
+              <input type="text" name="seller_reply" class="form-control" placeholder="Nhập phản hồi của gian hàng..." required>
+              <button type="submit" class="btn btn-agri btn-sm">Trả lời</button>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    {% empty %}
+      <div class="card card-agri bg-white p-4 text-muted">
+        Gian hàng chưa có đánh giá nào. Đánh giá chỉ được gửi sau khi đơn hàng hoàn tất.
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="col-lg-6">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2 class="h5 fw-bold text-agri mb-0">Sản phẩm của gian hàng ({{ product_cards|length }})</h2>
+      <a href="{% url 'catalog:product_list' %}?nha_ban={{ vendor.slug }}" class="small fw-semibold">Lọc trong danh mục →</a>
+    </div>
+    <div class="supply-grid">
+      {% for card in product_cards %}
+        {% include "includes/product_card.html" %}
+      {% empty %}
+        <p class="blank-state">Gian hàng chưa có sản phẩm đang mở bán.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

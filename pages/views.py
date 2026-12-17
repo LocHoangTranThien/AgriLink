@@ -3,7 +3,7 @@ from django.utils import timezone
 from django.contrib import messages
 from django.shortcuts import redirect, render
 
-from catalog.models import Category, Product, Vendor
+from catalog.models import Category, Product, Vendor, attach_vendor_ratings
 from catalog.pricing import get_sorted_tiers
 from groupbuy.models import GroupBuyCampaign
 from orders.forms import ComplaintForm
@@ -45,6 +45,7 @@ def home_view(request):
                 "max_price": max(t["unit_price"] for t in tiers),
             }
         )
+    attach_vendor_ratings({c["product"].vendor for c in featured_cards})
 
     open_campaigns = GroupBuyCampaign.objects.filter(
         status__in=[GroupBuyCampaign.STATUS_OPEN, GroupBuyCampaign.STATUS_CONFIRMING],

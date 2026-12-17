@@ -1,16 +1,21 @@
 from decimal import Decimal, InvalidOperation
-from django.core.paginator import Paginator
-from django.utils import timezone
 from django.contrib import messages
-from django.db.models import Q
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import Avg, Count, FloatField, Q, Value
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from accounts.decorators import admin_required, seller_required
-from catalog.forms import CategoryForm, ProductWithTiersForm
-from catalog.models import Category, Product, Vendor
+from catalog.forms import CategoryForm, ProductWithTiersForm, SellerReplyForm, VendorReviewForm
+from catalog.models import Category, Product, Vendor, VendorReview, attach_vendor_ratings
 from catalog.pricing import calculate_tier_pricing, get_sorted_tiers
 from groupbuy.models import GroupBuyCampaign
+from orders.models import Order
 
 
 def product_list_view(request):
@@ -89,6 +94,7 @@ def product_list_view(request):
                 "max_price": max(t["unit_price"] for t in tiers),
             }
         )
+    attach_vendor_ratings({c["product"].vendor for c in product_cards})
 
     query_params = request.GET.copy()
     query_params.pop("trang", None)
@@ -130,6 +136,7 @@ def product_detail_view(request, slug: str):
         product=product,
         status__in=[GroupBuyCampaign.STATUS_OPEN, GroupBuyCampaign.STATUS_CONFIRMING], deadline__gte=timezone.now(),
     ).order_by("deadline")
+    vendor_reviews = product.vendor.reviews.select_related("buyer", "order")[:3]
 
     return render(
         request,
@@ -139,6 +146,8 @@ def product_detail_view(request, slug: str):
             "tiers": tiers,
             "initial_pricing": initial_pricing,
             "open_campaigns": open_campaigns,
+            "vendor_summary": product.vendor.rating_summary,
+            "vendor_reviews": vendor_reviews,
         },
     )
 
@@ -269,3 +278,155 @@ def admin_moderation_view(request):
             "cat_form": cat_form,
         },
     )
+
+
+def vendor_ranking_view(request):
+    """Bảng xếp hạng uy tín & đánh giá các gian hàng nhà sản xuất."""
+    sort_by = (request.GET.get("sap_xep") or "rating").strip()
+    qs = Vendor.objects.filter(is_approved=True).annotate(
+        avg_rating=Coalesce(Avg("reviews__rating"), Value(0.0), output_field=FloatField()),
+        avg_delivery=Coalesce(Avg("reviews__delivery_rating"), Value(0.0), output_field=FloatField()),
+        avg_quality=Coalesce(Avg("reviews__quality_rating"), Value(0.0), output_field=FloatField()),
+        review_count=Count("reviews", distinct=True),
+        completed_orders_count=Count(
+            "orders",
+            filter=Q(orders__order_status=Order.STATUS_COMPLETED),
+            distinct=True,
+        ),
+        active_products_count=Count(
+            "products",
+            filter=Q(products__is_active=True),
+            distinct=True,
+        ),
+    )
+
+    if sort_by == "reviews":
+        qs = qs.order_by("-review_count", "-avg_rating", "-completed_orders_count", "name")
+    elif sort_by == "orders":
+        qs = qs.order_by("-completed_orders_count", "-avg_rating", "-review_count", "name")
+    else:
+        sort_by = "rating"
+        qs = qs.order_by("-avg_rating", "-review_count", "-completed_orders_count", "name")
+
+    ranked_vendors = []
+    for idx, v in enumerate(qs, start=1):
+        ranked_vendors.append(
+            {
+                "rank": idx,
+                "vendor": v,
+                "avg_rating": round(float(v.avg_rating or 0.0), 1),
+                "avg_delivery": round(float(v.avg_delivery or 0.0), 1),
+                "avg_quality": round(float(v.avg_quality or 0.0), 1),
+                "review_count": int(v.review_count or 0),
+                "completed_orders_count": int(v.completed_orders_count or 0),
+                "active_products_count": int(v.active_products_count or 0),
+            }
+        )
+
+    return render(
+        request,
+        "catalog/vendor_ranking.html",
+        {
+            "ranked_vendors": ranked_vendors,
+            "sort_by": sort_by,
+        },
+    )
+
+
+def vendor_detail_view(request, slug: str):
+    """Trang hồ sơ gian hàng, điểm uy tín và toàn bộ đánh giá thực tế."""
+    vendor = get_object_or_404(Vendor.objects.select_related("owner"), slug=slug)
+    is_owner = (
+        request.user.is_authenticated
+        and hasattr(request.user, "vendor")
+        and request.user.vendor.id == vendor.id
+    )
+    if not vendor.is_approved and not is_owner and not (request.user.is_authenticated and request.user.is_platform_admin):
+        raise Http404("Gian hàng chưa được duyệt.")
+
+    if request.method == "POST":
+        if not request.user.is_authenticated or (not is_owner and not request.user.is_platform_admin):
+            raise PermissionDenied("Chỉ chủ gian hàng này mới được phản hồi đánh giá.")
+        review = get_object_or_404(VendorReview, pk=request.POST.get("review_id"), vendor=vendor)
+        reply_form = SellerReplyForm(request.POST)
+        if reply_form.is_valid():
+            review.seller_reply = reply_form.cleaned_data["seller_reply"].strip()
+            review.replied_at = timezone.now()
+            review.save(update_fields=["seller_reply", "replied_at", "updated_at"])
+            messages.success(request, f"Đã gửi phản hồi cho đánh giá đơn {review.order.order_code}.")
+            return redirect("catalog:vendor_detail", slug=vendor.slug)
+
+    reviews = list(vendor.reviews.select_related("buyer", "order").order_by("-created_at", "-id"))
+    star_counts = {star: 0 for star in range(5, 0, -1)}
+    for rev in reviews:
+        if rev.rating in star_counts:
+            star_counts[rev.rating] += 1
+    total_reviews = len(reviews)
+    star_breakdown = [
+        {
+            "star": star,
+            "count": star_counts[star],
+            "percent": round(star_counts[star] * 100 / total_reviews) if total_reviews else 0,
+        }
+        for star in range(5, 0, -1)
+    ]
+
+    products = list(
+        vendor.products.filter(is_active=True)
+        .select_related("category")
+        .prefetch_related("price_tiers")
+        .order_by("category__code", "name")
+    )
+    product_cards = []
+    for p in products:
+        tiers = get_sorted_tiers(p)
+        product_cards.append(
+            {
+                "product": p,
+                "tiers": tiers,
+                "min_price": min(t["unit_price"] for t in tiers),
+                "max_price": max(t["unit_price"] for t in tiers),
+            }
+        )
+
+    return render(
+        request,
+        "catalog/vendor_detail.html",
+        {
+            "vendor": vendor,
+            "summary": vendor.rating_summary,
+            "reviews": reviews,
+            "star_breakdown": star_breakdown,
+            "product_cards": product_cards,
+            "is_owner": is_owner,
+            "reply_form": SellerReplyForm(),
+        },
+    )
+
+
+@login_required
+@require_POST
+def submit_vendor_review_view(request, order_code: str):
+    """Người mua đánh giá nhà bán sau khi đơn hàng đã hoàn tất."""
+    order = get_object_or_404(Order.objects.select_related("vendor", "buyer"), order_code=order_code)
+    if order.buyer_id != request.user.id:
+        raise PermissionDenied("Bạn chỉ được đánh giá đơn hàng của chính mình.")
+    if order.order_status != Order.STATUS_COMPLETED:
+        messages.error(request, "Chỉ có thể đánh giá nhà bán sau khi đơn hàng ở trạng thái Hoàn tất.")
+        return redirect("orders:order_detail", order_code=order.order_code)
+
+    existing_review = getattr(order, "review", None)
+    form = VendorReviewForm(request.POST, instance=existing_review)
+    if form.is_valid():
+        review = form.save(commit=False)
+        review.vendor = order.vendor
+        review.order = order
+        review.buyer = request.user
+        review.save()
+        if existing_review:
+            messages.success(request, f"Đã cập nhật đánh giá của bạn cho gian hàng {order.vendor.name}.")
+        else:
+            messages.success(request, f"Cảm ơn bạn đã đánh giá {review.rating}★ cho gian hàng {order.vendor.name}.")
+    else:
+        messages.error(request, "Vui lòng chọn điểm đánh giá hợp lệ từ 1 đến 5 sao.")
+    return redirect("orders:order_detail", order_code=order.order_code)

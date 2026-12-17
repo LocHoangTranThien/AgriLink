@@ -3,7 +3,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from accounts.models import User
-from catalog.models import Category, PriceTier, Product, Vendor
+from catalog.models import Category, PriceTier, Product, Vendor, VendorReview
 from catalog.pricing import calculate_tier_pricing
 from groupbuy.models import GroupBuyCampaign, GroupBuyParticipation
 from groupbuy.services import close_campaign
@@ -165,6 +165,95 @@ class AgriLinkEndToEndTests(TestCase):
         self.assertEqual(resp_over.status_code, 200)
         self.assertContains(resp_over, "chỉ còn")
 
+    def test_vendor_reviews_permissions_and_ranking(self):
+        buyer_an = User.objects.get(username="buyer_an")
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        vendor_xanh = p_xanh.vendor
+        vendor_phusa = Vendor.objects.get(code="NCC-PHUSA")
+
+        # 1. Bang xep hang nha ban sap xep NCC-XANH (5.0★) truoc NCC-PHUSA (4.0★)
+        client = Client()
+        rank_resp = client.get(reverse("catalog:vendor_ranking"))
+        self.assertEqual(rank_resp.status_code, 200)
+        body = rank_resp.content.decode("utf-8")
+        self.assertLess(body.index(vendor_xanh.name), body.index(vendor_phusa.name))
+        self.assertContains(rank_resp, "★ 5,0")
+        self.assertContains(rank_resp, "★ 4,0")
+
+        # 2. Don chua hoan tat khong duoc gui danh gia
+        pending_order = Order.objects.create(
+            order_code="AGL-REV-PENDING",
+            buyer=buyer_an,
+            vendor=vendor_phusa,
+            delivery_address="Hậu Giang",
+            receiver_name="An",
+            receiver_phone="0911222333",
+            payment_method=Order.PAYMENT_COD,
+            order_status=Order.STATUS_PENDING,
+            payment_status=Order.PAY_UNPAID,
+            subtotal_amount=310000,
+            shipping_fee=65000,
+            total_amount=375000,
+        )
+        self.assertTrue(client.login(username="buyer_an", password="Buyer@123"))
+        resp_pending = client.post(
+            reverse("catalog:submit_vendor_review", args=[pending_order.order_code]),
+            {"rating": 5, "delivery_rating": 5, "quality_rating": 5, "comment": "Thử sớm"},
+        )
+        self.assertEqual(resp_pending.status_code, 302)
+        self.assertFalse(VendorReview.objects.filter(order=pending_order).exists())
+
+        # 3. Chuyen sang hoan tat -> danh gia thanh cong; gui lai chi cap nhat khong trung
+        pending_order.order_status = Order.STATUS_COMPLETED
+        pending_order.save(update_fields=["order_status"])
+
+        # Khach khac co danh gia don cua buyer_an -> 403
+        other_client = Client()
+        self.assertTrue(other_client.login(username="buyer_binh", password="Buyer@123"))
+        resp_cross_buyer = other_client.post(
+            reverse("catalog:submit_vendor_review", args=[pending_order.order_code]),
+            {"rating": 1, "delivery_rating": 1, "quality_rating": 1, "comment": "Phá hoại"},
+        )
+        self.assertEqual(resp_cross_buyer.status_code, 403)
+
+        client.post(
+            reverse("catalog:submit_vendor_review", args=[pending_order.order_code]),
+            {"rating": 5, "delivery_rating": 5, "quality_rating": 4, "comment": "Giao tốt"},
+        )
+        client.post(
+            reverse("catalog:submit_vendor_review", args=[pending_order.order_code]),
+            {"rating": 2, "delivery_rating": 2, "quality_rating": 3, "comment": "Cập nhật lại"},
+        )
+        self.assertEqual(VendorReview.objects.filter(order=pending_order).count(), 1)
+        rev = VendorReview.objects.get(order=pending_order)
+        self.assertEqual(rev.rating, 2)
+        self.assertEqual(rev.comment, "Cập nhật lại")
+
+        # 4. Chi chu gian hang moi phan hoi duoc danh gia cua minh (Shop A khong tra loi duoc don Shop B)
+        seller_a = Client()
+        self.assertTrue(seller_a.login(username="seller_xanh", password="Seller@123"))
+        resp_cross_reply = seller_a.post(
+            reverse("catalog:vendor_detail", args=[vendor_phusa.slug]),
+            {"review_id": rev.id, "seller_reply": "Trả lời chéo"},
+        )
+        self.assertEqual(resp_cross_reply.status_code, 403)
+
+        seller_b = Client()
+        self.assertTrue(seller_b.login(username="seller_phusa", password="Seller@123"))
+        resp_ok_reply = seller_b.post(
+            reverse("catalog:vendor_detail", args=[vendor_phusa.slug]),
+            {"review_id": rev.id, "seller_reply": "Cảm ơn góp ý, shop sẽ kiểm tra lại."},
+        )
+        self.assertEqual(resp_ok_reply.status_code, 302)
+        rev.refresh_from_db()
+        self.assertIn("Cảm ơn góp ý", rev.seller_reply)
+
+        # Trang chi tiet san pham & trang gian hang hien thi diem danh gia
+        prod_resp = client.get(reverse("catalog:product_detail", args=[p_xanh.slug]))
+        self.assertContains(prod_resp, "★ 5,0")
+        vendor_resp = client.get(reverse("catalog:vendor_detail", args=[vendor_xanh.slug]))
+        self.assertContains(vendor_resp, "AGL-SEED-REV-01")
+
     def test_m09_payment_reconciliation_matched_mismatched_and_duplicate(self):
         buyer = User.objects.get(username="buyer_an")
         p_xanh = Product.objects.get(sku="PBHC-25-XANH")
@@ -284,6 +373,7 @@ class AgriLinkEndToEndTests(TestCase):
             reverse("pages:policies"),
             reverse("catalog:product_list"),
             reverse("catalog:compare"),
+            reverse("catalog:vendor_ranking"),
             reverse("groupbuy:campaign_list"),
             reverse("accounts:login"),
             reverse("accounts:register"),

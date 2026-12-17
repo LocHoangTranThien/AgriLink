@@ -1,5 +1,5 @@
 from django.contrib import admin
-from catalog.models import Category, PriceTier, Product, Vendor
+from catalog.models import Category, PriceTier, Product, Vendor, VendorReview
 
 
 class PriceTierInline(admin.TabularInline):
@@ -32,3 +32,10 @@ class ProductAdmin(admin.ModelAdmin):
     search_fields = ("sku", "name", "origin")
     prepopulated_fields = {"slug": ("name",)}
     inlines = [PriceTierInline]
+
+
+@admin.register(VendorReview)
+class VendorReviewAdmin(admin.ModelAdmin):
+    list_display = ("vendor", "order", "buyer", "rating", "delivery_rating", "quality_rating", "created_at")
+    list_filter = ("rating", "vendor")
+    search_fields = ("order__order_code", "buyer__username", "vendor__name", "comment")

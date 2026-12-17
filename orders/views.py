@@ -259,12 +259,23 @@ def order_detail_view(request, order_code: str):
         raise PermissionDenied("Bạn không có quyền xem đơn hàng này.")
 
     is_order_vendor = hasattr(request.user, "vendor") and request.user.vendor.id == order.vendor_id
+    existing_review = getattr(order, "review", None)
+    can_review = (
+        order.buyer_id == request.user.id
+        and order.order_status == Order.STATUS_COMPLETED
+    )
+    from catalog.forms import VendorReviewForm
+
+    review_form = VendorReviewForm(instance=existing_review) if can_review else None
     return render(
         request,
         "orders/order_detail.html",
         {
             "order": order,
             "is_order_vendor": is_order_vendor,
+            "existing_review": existing_review,
+            "can_review": can_review,
+            "review_form": review_form,
         },
     )
 

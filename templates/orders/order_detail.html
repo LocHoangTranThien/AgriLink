@@ -148,6 +148,41 @@
       <p class="small text-muted mb-2">Nếu giao thiếu bao, rách bao hoặc lệch tiền, gửi yêu cầu kèm mã đơn <code>{{ order.order_code }}</code>.</p>
       <a href="{% url 'pages:policies' %}?order_code={{ order.order_code }}#khieu-nai" class="btn btn-sm btn-outline-danger w-100">Gửi khiếu nại cho đơn này</a>
     </div>
+
+    {% if can_review or existing_review %}
+      <div class="card card-agri bg-white p-3 mt-3 border-warning">
+        <h2 class="h6 fw-bold text-agri mb-2">Đánh giá nhà bán: {{ order.vendor.name }}</h2>
+        {% if existing_review %}
+          <div class="p-2 rounded bg-light small mb-2">
+            <div class="d-flex justify-content-between mb-1">
+              <strong>Điểm bạn đã chấm:</strong>
+              <span class="star-score fw-bold">★ {{ existing_review.rating }}/5</span>
+            </div>
+            <div class="text-muted">Giao nhận: {{ existing_review.delivery_rating }}★ · Chất lượng: {{ existing_review.quality_rating }}★</div>
+            {% if existing_review.comment %}<div class="mt-1">{{ existing_review.comment }}</div>{% endif %}
+            {% if existing_review.seller_reply %}
+              <div class="mt-2 p-2 rounded bg-agri-soft border-start border-3 border-success">
+                <strong>Phản hồi nhà bán:</strong> {{ existing_review.seller_reply }}
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+        {% if can_review and review_form %}
+          <form method="post" action="{% url 'catalog:submit_vendor_review' order.order_code %}">
+            {% csrf_token %}
+            {% for field in review_form %}
+              <div class="mb-2">
+                <label class="form-label small fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+              </div>
+            {% endfor %}
+            <button type="submit" class="btn btn-agri btn-sm w-100 fw-semibold">
+              {% if existing_review %}Cập nhật đánh giá{% else %}Gửi đánh giá nhà bán{% endif %}
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

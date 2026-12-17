@@ -1,7 +1,7 @@
 from django import forms
 from django.utils.text import slugify
 
-from catalog.models import Category, PriceTier, Product, Vendor
+from catalog.models import Category, PriceTier, Product, Vendor, VendorReview
 
 
 class CategoryForm(forms.ModelForm):
@@ -144,3 +144,63 @@ class ProductWithTiersForm(forms.ModelForm):
             PriceTier.objects.create(product=product, min_qty=10, max_qty=49, unit_price=self.cleaned_data["tier2_price"])
             PriceTier.objects.create(product=product, min_qty=50, max_qty=None, unit_price=self.cleaned_data["tier3_price"])
         return product
+
+
+RATING_CHOICES = [
+    (5, "5 sao - Rất hài lòng"),
+    (4, "4 sao - Hài lòng"),
+    (3, "3 sao - Bình thường"),
+    (2, "2 sao - Chưa đạt"),
+    (1, "1 sao - Kém"),
+]
+
+
+class VendorReviewForm(forms.ModelForm):
+    rating = forms.TypedChoiceField(
+        choices=RATING_CHOICES,
+        coerce=int,
+        label="Đánh giá chung nhà bán",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    delivery_rating = forms.TypedChoiceField(
+        choices=RATING_CHOICES,
+        coerce=int,
+        label="Giao nhận & đúng hẹn",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    quality_rating = forms.TypedChoiceField(
+        choices=RATING_CHOICES,
+        coerce=int,
+        label="Chất lượng vật tư & bao bì",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    class Meta:
+        model = VendorReview
+        fields = ["rating", "delivery_rating", "quality_rating", "comment"]
+        labels = {
+            "comment": "Nhận xét thực tế về nhà sản xuất / giao hàng",
+        }
+        widgets = {
+            "comment": forms.Textarea(
+                attrs={
+                    "class": "form-control",
+                    "rows": 3,
+                    "placeholder": "VD: Bao 25 kg đóng gói kỹ, giao đúng hẹn về kho HTX, phân tơi khô...",
+                }
+            ),
+        }
+
+
+class SellerReplyForm(forms.Form):
+    seller_reply = forms.CharField(
+        max_length=1000,
+        label="Phản hồi của gian hàng",
+        widget=forms.Textarea(
+            attrs={
+                "class": "form-control form-control-sm",
+                "rows": 2,
+                "placeholder": "Cảm ơn bà con / HTX đã tin dùng...",
+            }
+        ),
+    )

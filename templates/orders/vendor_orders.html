@@ -4,9 +4,12 @@
 {% block title %}Đơn hàng gian hàng {{ vendor.name }} | AgriLink{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <h1 class="h3 fw-bold text-agri mb-0">Đơn hàng thuộc gian hàng: {{ vendor.name }}</h1>
-  <a href="{% url 'catalog:vendor_dashboard' %}" class="btn btn-outline-secondary btn-sm">← Về quản lý sản phẩm</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'orders:payment_test_console' %}" class="btn btn-outline-primary btn-sm fw-semibold">Bàn đối soát chuyển khoản</a>
+    <a href="{% url 'catalog:vendor_dashboard' %}" class="btn btn-outline-secondary btn-sm">← Về quản lý sản phẩm</a>
+  </div>
 </div>
 
 <div class="card card-agri desk-panel bg-white p-3">
@@ -18,6 +21,7 @@
           <th>Người mua</th>
           <th>Số bao</th>
           <th>Tổng tiền</th>
+          <th>Thanh toán</th>
           <th>Trạng thái đơn</th>
           <th>Trạng thái tiền</th>
           <th></th>
@@ -30,6 +34,7 @@
             <td>{{ o.receiver_name }} ({{ o.receiver_phone }})</td>
             <td>{{ o.total_bags }} bao</td>
             <td class="fw-bold text-agri">{{ o.total_amount|intcomma }}đ</td>
+            <td><span class="badge bg-light text-dark border">{% if o.payment_method == 'cod' %}COD{% else %}Chuyển khoản{% endif %}</span></td>
             <td><span class="badge bg-primary">{{ o.get_order_status_display }}</span></td>
             <td>
               <span class="badge {% if o.payment_status == 'paid' %}bg-success{% elif o.payment_status == 'mismatched' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
@@ -39,7 +44,7 @@
             <td class="text-end"><a href="{% url 'orders:order_detail' o.order_code %}" class="btn btn-sm btn-agri">Xử lý đơn</a></td>
           </tr>
         {% empty %}
-          <tr><td colspan="7" class="text-center text-muted py-4">Gian hàng chưa có đơn nào.</td></tr>
+          <tr><td colspan="8" class="text-center text-muted py-4">Gian hàng chưa có đơn nào.</td></tr>
         {% endfor %}
       </tbody>
     </table>

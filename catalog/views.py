@@ -53,11 +53,7 @@ def product_list_view(request):
             pass
 
     has_filters = any([q, cat_slug, vendor_slug, weight])
-    categories = (
-        Category.objects.filter(products__is_active=True, products__vendor__is_approved=True)
-        .distinct()
-        .order_by("code", "name")
-    )
+    categories = Category.objects.order_by("code", "name")
     vendors = Vendor.objects.filter(is_approved=True).order_by("name")
 
     raw_weights = (

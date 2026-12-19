@@ -9,7 +9,6 @@ Dự án đồ án thương mại điện tử **AgriLink** kết nối trực t
 
 ### 1. Chạy với SQLite mặc định (máy cục bộ chưa bật PostgreSQL)
 ```powershell
-cd AgriLink-main
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py import_catalog   # Nạp bộ dữ liệu thực tế: 12 danh mục, 17 nhà sản xuất, 75 sản phẩm + 75 ảnh .webp
 # Hoặc chạy .\ .venv\Scripts\python.exe manage.py seed_demo nếu chỉ cần bộ 4 sản phẩm mẫu M02
@@ -36,6 +35,3 @@ copy .env.example .env
 | Người mua 1 | `buyer_an` | `Buyer@123` | Hộ nông dân Nguyễn Văn An |
 | Người mua 2 | `buyer_binh` | `Buyer@123` | Hộ nông dân Trần Thị Bình (chưa góp vào đợt 95/100) |
 | Hợp tác xã | `htx_tanphu` | `Buyer@123` | HTX Nông nghiệp Tân Phú (B2B + RFQ) |
-
-## Tài liệu đối chiếu & bảo vệ (M15)
-Xem chi tiết sơ đồ dữ liệu, luồng giao dịch, bảng kiểm soát rủi ro và đối chiếu Chương 2–8 tại [docs/bao_cao_ky_thuat_va_minh_chung.md](docs/bao_cao_ky_thuat_va_minh_chung.md).

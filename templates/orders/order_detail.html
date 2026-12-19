@@ -68,41 +68,59 @@
       </div>
     </div>
 
-    <div class="card card-agri bg-white p-3">
-      <h2 class="h6 fw-bold mb-2">Lịch sử đối soát thanh toán thử</h2>
-      {% if order.payment_method == 'bank_transfer' and order.payment_status != 'paid' %}
-        {% include "includes/payment_qr_box.html" with qr_order=order %}
-      {% endif %}
-      <div class="table-responsive">
-        <table class="table table-sm mb-0 table-scroll">
-          <thead class="table-light">
-            <tr>
-              <th>Mã sự kiện</th>
-              <th>Mã tham chiếu</th>
-              <th>Nhận / Kỳ vọng</th>
-              <th>Kết quả</th>
-              <th>Ghi chú</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for tx in order.payment_transactions.all %}
+    {% if order.payment_method == 'cod' %}
+      <div class="card card-agri bg-white p-3">
+        <h2 class="h6 fw-bold text-agri mb-2">Thanh toán khi nhận hàng (COD)</h2>
+        {% if order.order_status == 'completed' %}
+          <p class="small text-success fw-semibold mb-0">✓ Đơn hàng đã hoàn tất giao nhận và thu tiền COD trực tiếp (không qua đối soát chuyển khoản).</p>
+        {% elif order.order_status == 'cancelled' %}
+          <p class="small text-muted mb-0">Đơn hàng đã hủy, không thu tiền COD.</p>
+        {% else %}
+          <p class="small text-muted mb-0">
+            Thanh toán trực tiếp bằng tiền mặt khi nhận hàng theo quy trình:
+            <strong>Đặt hàng → Nhà bán xác nhận → Giao hàng → Hoàn tất</strong> (không cần đối soát chuyển khoản).
+          </p>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="card card-agri bg-white p-3">
+        <h2 class="h6 fw-bold mb-2">Lịch sử đối soát thanh toán thử</h2>
+        {% if order.payment_status != 'paid' %}
+          {% include "includes/payment_qr_box.html" with qr_order=order %}
+        {% endif %}
+        <div class="table-responsive">
+          <table class="table table-sm mb-0 table-scroll">
+            <thead class="table-light">
               <tr>
-                <td><code>{{ tx.callback_event_id }}</code></td>
-                <td><code>{{ tx.reference_code }}</code></td>
-                <td>{{ tx.received_amount|intcomma }}đ / {{ tx.expected_amount|intcomma }}đ</td>
-                <td><span class="badge {% if tx.result == 'matched' %}bg-success{% else %}bg-danger{% endif %}">{{ tx.get_result_display }}</span></td>
-                <td class="small">{{ tx.note }}</td>
+                <th>Mã sự kiện</th>
+                <th>Mã tham chiếu</th>
+                <th>Nhận / Kỳ vọng</th>
+                <th>Kết quả</th>
+                <th>Ghi chú</th>
               </tr>
-            {% empty %}
-              <tr><td colspan="5" class="text-muted small">Chưa có giao dịch đối soát chuyển khoản nào.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {% for tx in order.payment_transactions.all %}
+                <tr>
+                  <td><code>{{ tx.callback_event_id }}</code></td>
+                  <td><code>{{ tx.reference_code }}</code></td>
+                  <td>{{ tx.received_amount|intcomma }}đ / {{ tx.expected_amount|intcomma }}đ</td>
+                  <td><span class="badge {% if tx.result == 'matched' %}bg-success{% else %}bg-danger{% endif %}">{{ tx.get_result_display }}</span></td>
+                  <td class="small">{{ tx.note }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="5" class="text-muted small">Chưa có giao dịch đối soát chuyển khoản nào.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if is_order_vendor or user.is_platform_admin %}
+          <div class="mt-2">
+            <a href="{% url 'orders:payment_test_order' order.order_code %}" class="btn btn-sm btn-outline-primary">Mở bàn đối soát thanh toán cho đơn này</a>
+          </div>
+        {% endif %}
       </div>
-      <div class="mt-2">
-        <a href="{% url 'orders:payment_test_order' order.order_code %}" class="btn btn-sm btn-outline-primary">Mở bàn đối soát thanh toán cho đơn này</a>
-      </div>
-    </div>
+    {% endif %}
   </div>
 
   <div class="col-lg-4">
@@ -121,24 +139,44 @@
     {% if is_order_vendor or user.is_platform_admin %}
       <div class="card card-agri bg-white p-3 mb-3 border-success">
         <h2 class="h6 fw-bold text-agri mb-2">Xử lý đơn (Nhà bán / Quản trị)</h2>
-        <form method="post" action="{% url 'orders:vendor_order_update' order.order_code %}">
-          {% csrf_token %}
-          <div class="mb-2">
-            <label class="form-label small fw-semibold" for="order-status-select">Cập nhật trạng thái đơn</label>
-            <select id="order-status-select" name="order_status" class="form-select form-select-sm">
-              {% for val, label in order.ORDER_STATUS_CHOICES %}
-                <option value="{{ val }}" {% if order.order_status == val %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
+        {% if order.order_status == 'pending' %}
+          <div class="d-grid gap-2">
+            <form method="post" action="{% url 'orders:vendor_order_update' order.order_code %}">
+              {% csrf_token %}
+              <input type="hidden" name="order_status" value="confirmed">
+              <button type="submit" class="btn btn-agri btn-sm w-100 fw-semibold">Xác nhận đơn hàng</button>
+            </form>
+            <form method="post" action="{% url 'orders:vendor_order_update' order.order_code %}">
+              {% csrf_token %}
+              <input type="hidden" name="order_status" value="cancelled">
+              <button type="submit" class="btn btn-outline-danger btn-sm w-100">Hủy đơn</button>
+            </form>
           </div>
-          {% if order.payment_method == 'cod' and order.payment_status != 'paid' %}
-            <div class="form-check mb-2">
-              <input class="form-check-input" type="checkbox" name="mark_cod_paid" value="1" id="mark-cod-paid">
-              <label class="form-check-label small" for="mark-cod-paid">Xác nhận đã thu tiền COD khi hoàn tất</label>
-            </div>
-          {% endif %}
-          <button type="submit" class="btn btn-agri btn-sm w-100 fw-semibold">Cập nhật trạng thái</button>
-        </form>
+        {% elif order.order_status == 'confirmed' %}
+          <div class="d-grid gap-2">
+            <form method="post" action="{% url 'orders:vendor_order_update' order.order_code %}">
+              {% csrf_token %}
+              <input type="hidden" name="order_status" value="shipping">
+              <button type="submit" class="btn btn-agri btn-sm w-100 fw-semibold">Chuyển sang đang giao hàng</button>
+            </form>
+            <form method="post" action="{% url 'orders:vendor_order_update' order.order_code %}">
+              {% csrf_token %}
+              <input type="hidden" name="order_status" value="cancelled">
+              <button type="submit" class="btn btn-outline-danger btn-sm w-100">Hủy đơn</button>
+            </form>
+          </div>
+        {% elif order.order_status == 'shipping' %}
+          <form method="post" action="{% url 'orders:vendor_order_update' order.order_code %}">
+            {% csrf_token %}
+            <input type="hidden" name="order_status" value="completed">
+            {% if order.payment_method == 'cod' %}
+              <p class="small text-muted mb-2">Khi bấm hoàn tất, hệ thống ghi nhận đã giao hàng và thu tiền COD.</p>
+            {% endif %}
+            <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold">Hoàn tất đơn hàng</button>
+          </form>
+        {% else %}
+          <p class="small text-muted mb-0">Đơn hàng đang ở trạng thái <strong>{{ order.get_order_status_display }}</strong>.</p>
+        {% endif %}
       </div>
     {% endif %}
 

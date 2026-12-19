@@ -33,6 +33,11 @@
 </div>
 
 <div class="card card-agri desk-panel bg-white p-3">
+  {% if not vendor.is_approved %}
+    <div class="alert alert-warning small mb-3">
+      Gian hàng của bạn đang ở trạng thái <strong>Chờ duyệt</strong> nên các sản phẩm chưa hiển thị trên trang Vật tư nông nghiệp. Vui lòng liên hệ quản trị viên duyệt gian hàng.
+    </div>
+  {% endif %}
   <h2 class="h5 fw-bold mb-3">Danh sách sản phẩm & Bậc giá sỉ của gian hàng</h2>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0 table-scroll">
@@ -60,7 +65,7 @@
               {% endfor %}
             </td>
             <td>
-              {% if p.is_active %}<span class="badge bg-success">Đang bán</span>{% else %}<span class="badge bg-secondary">Ẩn</span>{% endif %}
+              {% if p.is_active %}<span class="badge bg-success">Đang bán</span>{% else %}<span class="badge bg-secondary">Đang ẩn</span>{% endif %}
             </td>
             <td class="text-end">
               <a href="{% url 'catalog:product_edit' p.id %}" class="btn btn-sm btn-outline-primary">Sửa</a>

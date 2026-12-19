@@ -19,7 +19,7 @@ class Category(models.Model):
     class Meta:
         verbose_name = "Danh mục"
         verbose_name_plural = "Danh mục"
-        ordering = ["name"]
+        ordering = ["code", "name"]
 
     def __str__(self) -> str:
         return self.name

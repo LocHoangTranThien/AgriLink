@@ -165,6 +165,69 @@ class AgriLinkEndToEndTests(TestCase):
         self.assertEqual(resp_over.status_code, 200)
         self.assertContains(resp_over, "chỉ còn")
 
+    def test_cod_sequential_workflow_without_reconciliation(self):
+        buyer = User.objects.get(username="buyer_an")
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        cart, _ = Cart.objects.get_or_create(user=buyer)
+        cart.items.all().delete()
+        CartItem.objects.create(cart=cart, product=p_xanh, quantity=5)
+
+        buyer_cli = Client()
+        self.assertTrue(buyer_cli.login(username="buyer_an", password="Buyer@123"))
+        buyer_cli.post(
+            reverse("orders:checkout"),
+            {
+                "receiver_name": "Nguyễn Văn An",
+                "receiver_phone": "0911222333",
+                "delivery_mode": Order.DELIVERY_DOOR,
+                "delivery_address": "Hậu Giang",
+                "payment_method": Order.PAYMENT_COD,
+                "coupon_code": "",
+                "note": "COD không đối soát",
+                "idempotency_key": "KEY-COD-FLOW-01",
+            },
+        )
+        cod_order = Order.objects.get(buyer=buyer, idempotency_key="KEY-COD-FLOW-01")
+        self.assertEqual(cod_order.order_status, Order.STATUS_PENDING)
+        self.assertEqual(cod_order.payment_status, Order.PAY_UNPAID)
+
+        # Chi tiet don COD khong hien thi khoi doi soat chuyen khoan
+        detail_resp = buyer_cli.get(reverse("orders:order_detail", args=[cod_order.order_code]))
+        self.assertNotContains(detail_resp, "Lịch sử đối soát thanh toán thử")
+        self.assertNotContains(detail_resp, "Mở bàn đối soát thanh toán")
+
+        # Nha ban khong duoc nhay coc tu Cho xac nhan -> Hoan tat
+        seller_cli = Client()
+        self.assertTrue(seller_cli.login(username="seller_xanh", password="Seller@123"))
+
+        # Ban doi soat khong cho chay doi soat voi don COD
+        seller_cli.post(
+            reverse("orders:payment_test_order", args=[cod_order.order_code]),
+            {"scenario": "matched", "callback_event_id": "EVT-COD-BLOCK"},
+        )
+        self.assertEqual(PaymentTransaction.objects.filter(order=cod_order).count(), 0)
+
+        update_url = reverse("orders:vendor_order_update", args=[cod_order.order_code])
+        seller_cli.post(update_url, {"order_status": Order.STATUS_COMPLETED})
+        cod_order.refresh_from_db()
+        self.assertEqual(cod_order.order_status, Order.STATUS_PENDING)
+
+        # Quy trinh dung: Dat -> Nha ban xac nhan -> Giao hang -> Hoan tat (tu ghi da thu tien COD)
+        seller_cli.post(update_url, {"order_status": Order.STATUS_CONFIRMED})
+        cod_order.refresh_from_db()
+        self.assertEqual(cod_order.order_status, Order.STATUS_CONFIRMED)
+        self.assertEqual(cod_order.payment_status, Order.PAY_UNPAID)
+
+        seller_cli.post(update_url, {"order_status": Order.STATUS_SHIPPING})
+        cod_order.refresh_from_db()
+        self.assertEqual(cod_order.order_status, Order.STATUS_SHIPPING)
+        self.assertEqual(cod_order.payment_status, Order.PAY_UNPAID)
+
+        seller_cli.post(update_url, {"order_status": Order.STATUS_COMPLETED})
+        cod_order.refresh_from_db()
+        self.assertEqual(cod_order.order_status, Order.STATUS_COMPLETED)
+        self.assertEqual(cod_order.payment_status, Order.PAY_PAID)
+
     def test_vendor_reviews_permissions_and_ranking(self):
         buyer_an = User.objects.get(username="buyer_an")
         p_xanh = Product.objects.get(sku="PBHC-25-XANH")
@@ -271,9 +334,27 @@ class AgriLinkEndToEndTests(TestCase):
             shipping_fee=60000,
             total_amount=2910000,
         )
-        client = Client()
-        self.assertTrue(client.login(username="buyer_an", password="Buyer@123"))
         url = reverse("orders:payment_test_order", args=[order.order_code])
+
+        # Nguoi mua khong duoc mo ban doi soat (chi quan tri, nha ban)
+        buyer_cli = Client()
+        self.assertTrue(buyer_cli.login(username="buyer_an", password="Buyer@123"))
+        self.assertEqual(buyer_cli.get(reverse("orders:payment_test_console")).status_code, 403)
+        self.assertEqual(buyer_cli.get(url).status_code, 403)
+        self.assertEqual(
+            buyer_cli.post(url, {"scenario": "matched", "callback_event_id": "EVT-BUYER-BLOCK"}).status_code,
+            403,
+        )
+
+        # Nha ban B khong duoc mo ban doi soat don cua Nha ban A
+        other_seller = Client()
+        self.assertTrue(other_seller.login(username="seller_phusa", password="Seller@123"))
+        self.assertEqual(other_seller.get(url).status_code, 403)
+
+        # Nha ban so huu don hoac quan tri moi mo duoc ban doi soat
+        client = Client()
+        self.assertTrue(client.login(username="seller_xanh", password="Seller@123"))
+        self.assertEqual(client.get(url).status_code, 200)
 
         # Ca 2: Sai so tien -> mismatched (cho kiem tra)
         client.post(url, {"scenario": "mismatched", "callback_event_id": "EVT-MISMATCH-1"})
@@ -289,6 +370,11 @@ class AgriLinkEndToEndTests(TestCase):
         # Ca 3: Thong bao lap -> bo qua, khong ghi nhan trung
         client.post(url, {"scenario": "duplicate"})
         self.assertEqual(PaymentTransaction.objects.filter(order=order).count(), tx_count_before)
+
+        # Quan tri vien mo duoc ban doi soat cho moi don
+        admin_cli = Client()
+        self.assertTrue(admin_cli.login(username="admin", password="Admin@123"))
+        self.assertEqual(admin_cli.get(url).status_code, 200)
 
     def test_m10_m11_group_buy_edit_unlock_close_expire_and_idempotency(self):
         c1 = GroupBuyCampaign.objects.get(code="GOM-HTX-TANPHU-01")
@@ -380,6 +466,9 @@ class AgriLinkEndToEndTests(TestCase):
         ]:
             self.assertEqual(client.get(url).status_code, 200, f"Failed on {url}")
 
+        login_resp = client.get(reverse("accounts:login"))
+        self.assertNotContains(login_resp, "Tài khoản thử nghiệm")
+
         self.assertTrue(client.login(username="seller_xanh", password="Seller@123"))
         for url in [
             reverse("catalog:vendor_dashboard"),
@@ -389,6 +478,19 @@ class AgriLinkEndToEndTests(TestCase):
             reverse("orders:rfq_list"),
         ]:
             self.assertEqual(client.get(url).status_code, 200, f"Failed on {url}")
+
+        # Danh muc trong form cap nhat san pham khop voi danh muc trang Vat tu nong nghiep
+        from catalog.forms import ProductWithTiersForm
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        form = ProductWithTiersForm(instance=p_xanh)
+        expected_cats = list(Category.objects.order_by("code", "name").values_list("id", "name"))
+        self.assertEqual(list(form.fields["category"].queryset.values_list("id", "name")), expected_cats)
+        self.assertIsNone(form.fields["category"].empty_label)
+        list_resp = client.get(reverse("catalog:product_list"))
+        self.assertEqual(
+            list(list_resp.context["categories"].values_list("id", "name")),
+            expected_cats,
+        )
 
     def test_thousand_grouping_deadline_filter_and_expired_campaign_detail(self):
         client = Client()
@@ -446,12 +548,20 @@ class AgriLinkEndToEndTests(TestCase):
         self.assertEqual(len(orders), 2)
         self.assertEqual(sum(o.total_amount for o in orders), 3790000)
 
-        # Simulated QR displays on unpaid bank_transfer order detail and payment test console
+        # Simulated QR displays on unpaid bank_transfer order detail; buyer does NOT see reconciliation console link
         detail_resp = client.get(reverse("orders:order_detail", args=[orders[0].order_code]))
         self.assertContains(detail_resp, "data-sim-qr=")
         self.assertContains(detail_resp, "QR mô phỏng")
+        self.assertNotContains(detail_resp, "Mở bàn đối soát thanh toán")
+        self.assertEqual(
+            client.get(reverse("orders:payment_test_order", args=[orders[0].order_code])).status_code,
+            403,
+        )
 
-        pay_resp = client.get(reverse("orders:payment_test_order", args=[orders[0].order_code]))
+        # Admin / owning vendor opens reconciliation console and sees QR
+        admin_cli = Client()
+        self.assertTrue(admin_cli.login(username="admin", password="Admin@123"))
+        pay_resp = admin_cli.get(reverse("orders:payment_test_order", args=[orders[0].order_code]))
         self.assertContains(pay_resp, "data-sim-qr=")
 
     def test_out_of_stock_product_detail_state(self):

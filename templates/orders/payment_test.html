@@ -40,33 +40,40 @@
         </span>
       </div>
 
-      {% include "includes/payment_qr_box.html" with qr_order=selected_order %}
+      {% if selected_order.payment_method == 'cod' %}
+        <div class="alert alert-info mb-3">
+          Đơn <strong>{{ selected_order.order_code }}</strong> sử dụng phương thức <strong>COD (thanh toán khi nhận hàng)</strong> nên không thực hiện đối soát chuyển khoản.
+          Nhà bán xác nhận, giao hàng và hoàn tất đơn tại <a href="{% url 'orders:order_detail' selected_order.order_code %}">chi tiết đơn hàng</a>.
+        </div>
+      {% else %}
+        {% include "includes/payment_qr_box.html" with qr_order=selected_order %}
 
-      <h3 class="h6 fw-bold text-agri">Chạy nhanh 3 ca thử nghiệm M09</h3>
-      <div class="d-flex flex-wrap gap-2 mb-4">
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="scenario" value="matched">
-          <button type="submit" class="btn btn-success btn-sm fw-semibold">1. Đúng mã & đúng tiền</button>
-        </form>
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="scenario" value="mismatched">
-          <button type="submit" class="btn btn-danger btn-sm fw-semibold">2. Sai số tiền (thiếu 50k)</button>
-        </form>
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="scenario" value="duplicate">
-          <button type="submit" class="btn btn-warning btn-sm text-dark fw-semibold">3. Gửi lặp callback gần nhất</button>
-        </form>
-      </div>
+        <h3 class="h6 fw-bold text-agri">Chạy nhanh 3 ca thử nghiệm M09</h3>
+        <div class="d-flex flex-wrap gap-2 mb-4">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="scenario" value="matched">
+            <button type="submit" class="btn btn-success btn-sm fw-semibold">1. Đúng mã & đúng tiền</button>
+          </form>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="scenario" value="mismatched">
+            <button type="submit" class="btn btn-danger btn-sm fw-semibold">2. Sai số tiền (thiếu 50k)</button>
+          </form>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="scenario" value="duplicate">
+            <button type="submit" class="btn btn-warning btn-sm text-dark fw-semibold">3. Gửi lặp callback gần nhất</button>
+          </form>
+        </div>
 
-      {% if selected_order.payment_status == 'mismatched' and user.is_platform_admin %}
-        <form method="post" class="mb-3">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="admin_confirm_mismatch">
-          <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">Quản trị viên duyệt khớp thủ công sau kiểm tra</button>
-        </form>
+        {% if selected_order.payment_status == 'mismatched' and user.is_platform_admin %}
+          <form method="post" class="mb-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="admin_confirm_mismatch">
+            <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">Quản trị viên duyệt khớp thủ công sau kiểm tra</button>
+          </form>
+        {% endif %}
       {% endif %}
 
       <h3 class="h6 fw-bold">Lịch sử log đối soát</h3>

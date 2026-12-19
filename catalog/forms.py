@@ -114,6 +114,8 @@ class ProductWithTiersForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = Category.objects.order_by("code", "name")
+        self.fields["category"].empty_label = None
         if self.instance and self.instance.pk:
             tiers = list(self.instance.price_tiers.order_by("min_qty"))
             if len(tiers) >= 1:

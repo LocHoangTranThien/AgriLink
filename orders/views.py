@@ -290,48 +290,91 @@ def vendor_orders_view(request):
     return render(request, "orders/vendor_orders.html", {"vendor": vendor, "orders": orders})
 
 
+ALLOWED_ORDER_TRANSITIONS = {
+    Order.STATUS_PENDING: {Order.STATUS_CONFIRMED, Order.STATUS_CANCELLED},
+    Order.STATUS_CONFIRMED: {Order.STATUS_SHIPPING, Order.STATUS_CANCELLED},
+    Order.STATUS_SHIPPING: {Order.STATUS_COMPLETED},
+    Order.STATUS_COMPLETED: set(),
+    Order.STATUS_CANCELLED: set(),
+}
+
+
 @seller_required
 @require_POST
 def vendor_order_update_view(request, order_code: str):
-    """Nhà bán chỉ được cập nhật trạng thái đơn của gian hàng mình (chống truy cập chéo)."""
+    """Nhà bán xử lý đơn theo đúng quy trình: Đặt -> Xác nhận -> Giao hàng -> Hoàn tất."""
     vendor = getattr(request.user, "vendor", None)
     order = get_object_or_404(Order, order_code=order_code)
     if not request.user.is_platform_admin and (not vendor or order.vendor_id != vendor.id):
         raise PermissionDenied("Gian hàng này không có quyền xử lý đơn của gian hàng khác.")
 
-    new_status = request.POST.get("order_status")
+    new_status = (request.POST.get("order_status") or "").strip()
     valid_statuses = dict(Order.ORDER_STATUS_CHOICES)
-    if new_status in valid_statuses:
+    if new_status not in valid_statuses:
+        messages.error(request, "Trạng thái đơn hàng không hợp lệ.")
+        return redirect("orders:order_detail", order_code=order.order_code)
+
+    if new_status != order.order_status:
+        allowed_next = ALLOWED_ORDER_TRANSITIONS.get(order.order_status, set())
+        if new_status not in allowed_next:
+            messages.error(
+                request,
+                f"Không thể chuyển từ '{order.get_order_status_display()}' sang "
+                f"'{valid_statuses[new_status]}'. Vui lòng thực hiện đúng thứ tự: "
+                "Đặt hàng → Nhà bán xác nhận → Giao hàng → Hoàn tất.",
+            )
+            return redirect("orders:order_detail", order_code=order.order_code)
+
         order.order_status = new_status
         if new_status == Order.STATUS_COMPLETED and order.payment_method == Order.PAYMENT_COD:
-            if request.POST.get("mark_cod_paid") == "1":
-                order.payment_status = Order.PAY_PAID
+            order.payment_status = Order.PAY_PAID
         order.save()
-        messages.success(request, f"Đã cập nhật đơn {order.order_code} sang '{order.get_order_status_display()}'.")
+        if new_status == Order.STATUS_COMPLETED and order.payment_method == Order.PAYMENT_COD:
+            messages.success(
+                request,
+                f"Đơn COD {order.order_code} đã hoàn tất giao hàng và ghi nhận đã thu tiền.",
+            )
+        else:
+            messages.success(
+                request,
+                f"Đã cập nhật đơn {order.order_code} sang '{order.get_order_status_display()}'.",
+            )
     return redirect("orders:order_detail", order_code=order.order_code)
 
 
-@login_required
+@seller_required
 def payment_test_console_view(request, order_code: str | None = None):
     """
-    Bàn mô phỏng đối soát thanh toán thử (M09):
+    Bàn mô phỏng đối soát thanh toán thử (chỉ dành cho quản trị viên và nhà bán chủ đơn,
+    áp dụng cho đơn chuyển khoản):
     - Cho phép chạy 3 ca thử: đúng tiền, sai tiền, thông báo lặp.
-    - Tách biệt trạng thái đơn và trạng thái tiền.
+    - Đơn COD không qua đối soát chuyển khoản.
     """
+    base_qs = Order.objects.filter(payment_method=Order.PAYMENT_TRANSFER).select_related("vendor", "buyer")
+    vendor = getattr(request.user, "vendor", None)
     if request.user.is_platform_admin:
-        available_orders = Order.objects.select_related("vendor", "buyer").order_by("-created_at")[:30]
+        available_orders = base_qs.order_by("-created_at")[:30]
+    elif vendor:
+        available_orders = base_qs.filter(vendor=vendor).order_by("-created_at")[:30]
     else:
-        available_orders = Order.objects.filter(buyer=request.user).select_related("vendor").order_by("-created_at")
+        raise PermissionDenied("Tài khoản chưa gắn gian hàng để đối soát.")
 
     selected_order = None
     if order_code:
         selected_order = get_object_or_404(Order, order_code=order_code)
-        if not _can_view_order(request.user, selected_order):
-            raise PermissionDenied("Bạn không có quyền đối soát đơn này.")
+        if not request.user.is_platform_admin and (not vendor or selected_order.vendor_id != vendor.id):
+            raise PermissionDenied("Bạn không có quyền mở bàn đối soát cho đơn của gian hàng khác.")
     elif available_orders:
         selected_order = available_orders[0]
 
     if request.method == "POST" and selected_order:
+        if selected_order.payment_method == Order.PAYMENT_COD:
+            messages.warning(
+                request,
+                f"Đơn {selected_order.order_code} thanh toán COD nên không thực hiện đối soát chuyển khoản.",
+            )
+            return redirect("orders:order_detail", order_code=selected_order.order_code)
+
         action = request.POST.get("action", "simulate")
         if action == "admin_confirm_mismatch":
             if not request.user.is_platform_admin:

@@ -72,13 +72,13 @@
       <div class="card card-agri bg-white p-3">
         <h2 class="h6 fw-bold text-agri mb-2">Thanh toán khi nhận hàng (COD)</h2>
         {% if order.order_status == 'completed' %}
-          <p class="small text-success fw-semibold mb-0">✓ Đơn hàng đã hoàn tất giao nhận và thu tiền COD trực tiếp (không qua đối soát chuyển khoản).</p>
+          <p class="small text-success fw-semibold mb-0">✓ Đơn hàng đã hoàn tất giao nhận và thu tiền COD trực tiếp.</p>
         {% elif order.order_status == 'cancelled' %}
           <p class="small text-muted mb-0">Đơn hàng đã hủy, không thu tiền COD.</p>
         {% else %}
           <p class="small text-muted mb-0">
             Thanh toán trực tiếp bằng tiền mặt khi nhận hàng theo quy trình:
-            <strong>Đặt hàng → Nhà bán xác nhận → Giao hàng → Hoàn tất</strong> (không cần đối soát chuyển khoản).
+            <strong>Đặt hàng → Nhà bán xác nhận → Giao hàng → Hoàn tất</strong>.
           </p>
         {% endif %}
       </div>
@@ -134,6 +134,21 @@
         <div><strong>Phương thức trả tiền:</strong> {{ order.get_payment_method_display }}</div>
         {% if order.note %}<div><strong>Ghi chú:</strong> {{ order.note }}</div>{% endif %}
       </div>
+      {% if can_change_payment %}
+        <hr class="my-2">
+        <form method="post" action="{% url 'orders:change_payment_method' order.order_code %}">
+          {% csrf_token %}
+          <label class="form-label small fw-semibold" for="change-payment-method">Đổi phương thức thanh toán</label>
+          <div class="d-flex gap-2">
+            <select id="change-payment-method" name="payment_method" class="form-select form-select-sm">
+              {% for val, label in order.PAYMENT_METHOD_CHOICES %}
+                <option value="{{ val }}" {% if order.payment_method == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline-success btn-sm text-nowrap fw-semibold">Đổi</button>
+          </div>
+        </form>
+      {% endif %}
     </div>
 
     {% if is_order_vendor or user.is_platform_admin %}

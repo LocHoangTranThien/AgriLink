@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import admin_required, seller_required
-from catalog.models import Product
+from catalog.models import Product, Vendor
 from catalog.pricing import calculate_tier_pricing, get_sorted_tiers
 from orders.forms import CheckoutForm, RFQCreateForm
 from orders.models import Cart, CartItem, Coupon, Order, OrderItem, PaymentTransaction, RFQRequest
@@ -259,6 +259,10 @@ def order_detail_view(request, order_code: str):
         raise PermissionDenied("Bạn không có quyền xem đơn hàng này.")
 
     is_order_vendor = hasattr(request.user, "vendor") and request.user.vendor.id == order.vendor_id
+    can_change_payment = (
+        order.payment_status != Order.PAY_PAID
+        and order.order_status in (Order.STATUS_PENDING, Order.STATUS_CONFIRMED)
+    )
     existing_review = getattr(order, "review", None)
     can_review = (
         order.buyer_id == request.user.id
@@ -273,6 +277,7 @@ def order_detail_view(request, order_code: str):
         {
             "order": order,
             "is_order_vendor": is_order_vendor,
+            "can_change_payment": can_change_payment,
             "existing_review": existing_review,
             "can_review": can_review,
             "review_form": review_form,
@@ -280,14 +285,84 @@ def order_detail_view(request, order_code: str):
     )
 
 
+@login_required
+@require_POST
+def change_payment_method_view(request, order_code: str):
+    """Đổi phương thức thanh toán (COD <-> Chuyển khoản) cho đơn chưa thu tiền và chưa giao."""
+    order = get_object_or_404(Order, order_code=order_code)
+    if not _can_view_order(request.user, order):
+        raise PermissionDenied("Bạn không có quyền thao tác trên đơn hàng này.")
+
+    if order.payment_status == Order.PAY_PAID or order.order_status not in (
+        Order.STATUS_PENDING,
+        Order.STATUS_CONFIRMED,
+    ):
+        messages.error(request, "Chỉ có thể đổi phương thức thanh toán khi đơn chưa thu tiền và chưa giao hàng.")
+        return redirect("orders:order_detail", order_code=order.order_code)
+
+    new_method = (request.POST.get("payment_method") or "").strip()
+    valid_methods = dict(Order.PAYMENT_METHOD_CHOICES)
+    if new_method not in valid_methods:
+        messages.error(request, "Phương thức thanh toán không hợp lệ.")
+        return redirect("orders:order_detail", order_code=order.order_code)
+
+    if new_method != order.payment_method:
+        order.payment_method = new_method
+        if new_method == Order.PAYMENT_COD:
+            order.payment_status = Order.PAY_UNPAID
+        else:
+            order.payment_status = Order.PAY_PENDING_VERIFY
+        order.save(update_fields=["payment_method", "payment_status", "updated_at"])
+        messages.success(
+            request,
+            f"Đã đổi phương thức thanh toán đơn {order.order_code} sang '{valid_methods[new_method]}'.",
+        )
+    return redirect("orders:order_detail", order_code=order.order_code)
+
+
 @seller_required
 def vendor_orders_view(request):
-    """Danh sách đơn hàng chỉ thuộc về gian hàng của nhà bán đang đăng nhập."""
+    """Danh sách đơn hàng của người mua thuộc về gian hàng đang đăng nhập."""
     vendor = getattr(request.user, "vendor", None)
     if not vendor:
         raise PermissionDenied("Tài khoản chưa gắn gian hàng.")
     orders = Order.objects.filter(vendor=vendor).select_related("buyer", "group_buy").prefetch_related("items")
     return render(request, "orders/vendor_orders.html", {"vendor": vendor, "orders": orders})
+
+
+@admin_required
+def admin_orders_view(request):
+    """Quản trị viên xem toàn bộ đơn hàng của người mua trên sàn."""
+    lookup_code = (request.GET.get("ma_don") or "").strip()
+    status_filter = (request.GET.get("trang_thai") or "").strip()
+    payment_filter = (request.GET.get("thanh_toan") or "").strip()
+    vendor_id = (request.GET.get("gian_hang") or "").strip()
+
+    orders = Order.objects.select_related("buyer", "vendor", "group_buy").prefetch_related("items")
+    if lookup_code:
+        orders = orders.filter(order_code__icontains=lookup_code)
+    if status_filter:
+        orders = orders.filter(order_status=status_filter)
+    if payment_filter:
+        orders = orders.filter(payment_method=payment_filter)
+    if vendor_id.isdigit():
+        orders = orders.filter(vendor_id=int(vendor_id))
+
+    vendors = Vendor.objects.order_by("name")
+    return render(
+        request,
+        "orders/admin_orders.html",
+        {
+            "orders": orders,
+            "vendors": vendors,
+            "lookup_code": lookup_code,
+            "status_filter": status_filter,
+            "payment_filter": payment_filter,
+            "vendor_id": vendor_id,
+            "status_choices": Order.ORDER_STATUS_CHOICES,
+            "payment_choices": Order.PAYMENT_METHOD_CHOICES,
+        },
+    )
 
 
 ALLOWED_ORDER_TRANSITIONS = {
@@ -379,8 +454,13 @@ def payment_test_console_view(request, order_code: str | None = None):
         if action == "admin_confirm_mismatch":
             if not request.user.is_platform_admin:
                 raise PermissionDenied("Chỉ quản trị viên có quyền xử lý đơn sai lệch thanh toán.")
-            selected_order.payment_status = Order.PAY_PAID
-            selected_order.save(update_fields=["payment_status", "updated_at"])
+            reconcile_simulated_payment(
+                order=selected_order,
+                reference_code=selected_order.order_code,
+                received_amount=selected_order.total_amount,
+                callback_event_id=f"ADMIN-{uuid.uuid4().hex[:8].upper()}",
+                note="Quản trị viên xác nhận đã đối soát bổ sung đủ số tiền.",
+            )
             messages.success(request, f"Quản trị viên đã xác nhận bổ sung thanh toán cho đơn {selected_order.order_code}.")
             return redirect("orders:payment_test_order", order_code=selected_order.order_code)
 
@@ -391,18 +471,32 @@ def payment_test_console_view(request, order_code: str | None = None):
         if scenario == "matched":
             ref_code = selected_order.order_code
             received_amount = selected_order.total_amount
-            note = "Ca thử 1: Chuyển khoản đúng mã và đúng số tiền."
+            note = "Chuyển khoản đúng mã và đúng số tiền."
         elif scenario == "mismatched":
+            raw_received = (request.POST.get("received_amount") or "").strip()
+            try:
+                received_amount = int(raw_received)
+            except ValueError:
+                messages.error(request, "Vui lòng nhập số tiền thực nhận hợp lệ (khác số tiền kỳ vọng).")
+                return redirect("orders:payment_test_order", order_code=selected_order.order_code)
+            if received_amount < 0 or received_amount == selected_order.total_amount:
+                exp_fmt = f"{selected_order.total_amount:,}".replace(",", ".")
+                messages.error(
+                    request,
+                    f"Số tiền thực nhận phải khác số tiền kỳ vọng ({exp_fmt}đ).",
+                )
+                return redirect("orders:payment_test_order", order_code=selected_order.order_code)
             ref_code = selected_order.order_code
-            received_amount = max(1000, selected_order.total_amount - 50000)
-            note = "Ca thử 2: Thiếu 50.000đ -> Giữ trạng thái chờ kiểm tra."
+            rec_fmt = f"{received_amount:,}".replace(",", ".")
+            exp_fmt = f"{selected_order.total_amount:,}".replace(",", ".")
+            note = f"Sai số tiền (nhận {rec_fmt}đ / kỳ vọng {exp_fmt}đ) -> Giữ trạng thái chờ kiểm tra."
         elif scenario == "duplicate":
             last_tx = selected_order.payment_transactions.first()
             if last_tx:
                 callback_id = last_tx.callback_event_id
                 ref_code = last_tx.reference_code
                 received_amount = last_tx.received_amount
-                note = "Ca thử 3: Gửi lặp lại callback_event_id."
+                note = "Gửi lặp lại callback_event_id."
             else:
                 received_amount = selected_order.total_amount
                 note = "Chưa có giao dịch trước đó, ghi nhận lần đầu."
@@ -411,7 +505,7 @@ def payment_test_console_view(request, order_code: str | None = None):
                 received_amount = int(request.POST.get("received_amount") or selected_order.total_amount)
             except ValueError:
                 received_amount = 0
-            note = "Đối soát thủ công từ bàn thử nghiệm."
+            note = "Đối soát thủ công."
 
         tx, is_dup = reconcile_simulated_payment(
             order=selected_order,

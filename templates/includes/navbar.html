@@ -6,6 +6,11 @@
       <a href="{% url 'groupbuy:campaign_list' %}" {% if request.resolver_match.namespace == 'groupbuy' %}aria-current="location"{% endif %}>Gom đơn HTX</a>
       <a href="{% url 'catalog:vendor_ranking' %}" {% if request.resolver_match.url_name == 'vendor_ranking' %}aria-current="location"{% endif %}>Xếp hạng nhà bán</a>
       <a href="{% url 'catalog:compare' %}">So sánh giá</a>
+      {% if user.is_platform_admin %}
+        <a href="{% url 'orders:admin_orders' %}" {% if request.resolver_match.url_name == 'admin_orders' %}aria-current="location"{% endif %}>Đơn người mua</a>
+      {% elif user.is_seller %}
+        <a href="{% url 'orders:vendor_orders' %}" {% if request.resolver_match.url_name == 'vendor_orders' %}aria-current="location"{% endif %}>Đơn người mua</a>
+      {% endif %}
     </nav>
     <div class="head-actions">
       <a class="cart-link" href="{% url 'orders:cart_detail' %}">Giỏ hàng <b>{{ cart_total_bags|default:0 }}</b></a>
@@ -14,8 +19,8 @@
           {% if user.is_authenticated %}<strong>{{ user.get_full_name|default:user.username }}</strong>
           <a href="{% url 'accounts:profile' %}">Hồ sơ của tôi</a>
           <a href="{% url 'orders:order_list' %}">Đơn của tôi</a>
-          {% if user.is_seller %}<a href="{% url 'catalog:vendor_dashboard' %}">Quản lý gian hàng</a>{% endif %}
-          {% if user.is_platform_admin %}<a href="{% url 'catalog:admin_moderation' %}">Quản trị sàn</a>{% endif %}
+          {% if user.is_seller %}<a href="{% url 'orders:vendor_orders' %}">Đơn hàng người mua</a><a href="{% url 'catalog:vendor_dashboard' %}">Quản lý gian hàng</a>{% endif %}
+          {% if user.is_platform_admin %}<a href="{% url 'orders:admin_orders' %}">Đơn hàng người mua</a><a href="{% url 'catalog:admin_moderation' %}">Quản trị sàn</a>{% endif %}
           {% else %}<a href="{% url 'accounts:login' %}">Đăng nhập</a><a href="{% url 'accounts:register' %}">Tạo tài khoản</a>{% endif %}
           <a href="{% url 'catalog:product_list' %}">Danh mục vật tư</a><a href="{% url 'catalog:vendor_ranking' %}">Xếp hạng nhà bán</a><a href="{% url 'catalog:compare' %}">So sánh giá</a>
           <a href="{% url 'orders:rfq_list' %}">Hỏi giá mua số lượng lớn</a>

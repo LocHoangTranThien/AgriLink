@@ -93,7 +93,7 @@ class Order(models.Model):
     PAYMENT_TRANSFER = "bank_transfer"
     PAYMENT_METHOD_CHOICES = [
         (PAYMENT_COD, "Thanh toán khi nhận hàng (COD)"),
-        (PAYMENT_TRANSFER, "Chuyển khoản thử nghiệm có mã tham chiếu"),
+        (PAYMENT_TRANSFER, "Chuyển khoản"),
     ]
 
     STATUS_PENDING = "pending"
@@ -117,7 +117,7 @@ class Order(models.Model):
     PAYMENT_STATUS_CHOICES = [
         (PAY_UNPAID, "Chưa thu tiền"),
         (PAY_PENDING_VERIFY, "Chờ kiểm tra đối soát"),
-        (PAY_PAID, "Đã thu tiền / Khớp đối soát"),
+        (PAY_PAID, "Đã thu tiền"),
         (PAY_MISMATCHED, "Sai số tiền - Chờ kiểm tra"),
         (PAY_REFUNDED, "Đã hoàn tiền"),
     ]

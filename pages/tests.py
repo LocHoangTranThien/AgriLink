@@ -354,27 +354,125 @@ class AgriLinkEndToEndTests(TestCase):
         # Nha ban so huu don hoac quan tri moi mo duoc ban doi soat
         client = Client()
         self.assertTrue(client.login(username="seller_xanh", password="Seller@123"))
-        self.assertEqual(client.get(url).status_code, 200)
+        console_resp = client.get(url)
+        self.assertEqual(console_resp.status_code, 200)
+        self.assertNotContains(console_resp, "(thiếu 50k)")
+        self.assertNotContains(console_resp, "3. Gửi lặp callback gần nhất")
 
-        # Ca 2: Sai so tien -> mismatched (cho kiem tra)
-        client.post(url, {"scenario": "mismatched", "callback_event_id": "EVT-MISMATCH-1"})
+        # Bam sai so tien ma chua nhap hoac nhap bang ky vong -> bi tu choi, khong tao giao dich
+        client.post(url, {"scenario": "mismatched", "callback_event_id": "EVT-EMPTY"})
+        self.assertEqual(PaymentTransaction.objects.filter(order=order).count(), 0)
+        client.post(
+            url,
+            {
+                "scenario": "mismatched",
+                "received_amount": str(order.total_amount),
+                "callback_event_id": "EVT-EQUAL",
+            },
+        )
+        self.assertEqual(PaymentTransaction.objects.filter(order=order).count(), 0)
+
+        # Nhap thuc nhan khac ky vong -> mismatched (cho kiem tra)
+        client.post(
+            url,
+            {
+                "scenario": "mismatched",
+                "received_amount": "2800000",
+                "callback_event_id": "EVT-MISMATCH-1",
+            },
+        )
         order.refresh_from_db()
         self.assertEqual(order.payment_status, Order.PAY_MISMATCHED)
+        mismatch_tx = PaymentTransaction.objects.get(callback_event_id="EVT-MISMATCH-1")
+        self.assertNotIn("Ca thử", mismatch_tx.note)
 
-        # Ca 1: Dung ma & dung tien -> paid
-        client.post(url, {"scenario": "matched", "callback_event_id": "EVT-MATCH-1"})
-        order.refresh_from_db()
-        self.assertEqual(order.payment_status, Order.PAY_PAID)
-        tx_count_before = PaymentTransaction.objects.filter(order=order).count()
-
-        # Ca 3: Thong bao lap -> bo qua, khong ghi nhan trung
-        client.post(url, {"scenario": "duplicate"})
-        self.assertEqual(PaymentTransaction.objects.filter(order=order).count(), tx_count_before)
-
-        # Quan tri vien mo duoc ban doi soat cho moi don
+        # Quan tri vien duyet bo sung -> tao giao dich xac nhan va chuyen paid
         admin_cli = Client()
         self.assertTrue(admin_cli.login(username="admin", password="Admin@123"))
         self.assertEqual(admin_cli.get(url).status_code, 200)
+        admin_cli.post(url, {"action": "admin_confirm_mismatch"})
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PAY_PAID)
+        self.assertEqual(PaymentTransaction.objects.filter(order=order, result=PaymentTransaction.RESULT_MATCHED).count(), 1)
+
+        # Dung ma & dung tien -> paid, khong co chu "Ca thu 1:"
+        client.post(url, {"scenario": "matched", "callback_event_id": "EVT-MATCH-1"})
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PAY_PAID)
+        match_tx = PaymentTransaction.objects.get(callback_event_id="EVT-MATCH-1")
+        self.assertNotIn("Ca thử", match_tx.note)
+        tx_count_before = PaymentTransaction.objects.filter(order=order).count()
+
+        # Gui lap callback_event_id o tang service van bo qua, khong ghi nhan trung
+        from orders.services import reconcile_simulated_payment
+        _, is_dup = reconcile_simulated_payment(
+            order=order,
+            reference_code=order.order_code,
+            received_amount=order.total_amount,
+            callback_event_id="EVT-MATCH-1",
+        )
+        self.assertTrue(is_dup)
+        self.assertEqual(PaymentTransaction.objects.filter(order=order).count(), tx_count_before)
+
+        # Quan tri xem duoc trang don nguoi mua, nguoi mua/nha ban bi chan 403
+        self.assertEqual(buyer_cli.get(reverse("orders:admin_orders")).status_code, 403)
+        self.assertEqual(client.get(reverse("orders:admin_orders")).status_code, 403)
+        admin_orders_resp = admin_cli.get(reverse("orders:admin_orders"))
+        self.assertEqual(admin_orders_resp.status_code, 200)
+        self.assertContains(admin_orders_resp, order.order_code)
+
+    def test_change_payment_method_and_cod_copy_cleanup(self):
+        buyer = User.objects.get(username="buyer_an")
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        order = Order.objects.create(
+            order_code="AGL-TEST-SWITCH-01",
+            buyer=buyer,
+            vendor=p_xanh.vendor,
+            delivery_address="Hậu Giang",
+            receiver_name="An",
+            receiver_phone="0911222333",
+            payment_method=Order.PAYMENT_COD,
+            order_status=Order.STATUS_PENDING,
+            payment_status=Order.PAY_UNPAID,
+            subtotal_amount=300000,
+            shipping_fee=60000,
+            total_amount=360000,
+        )
+        cli = Client()
+        self.assertTrue(cli.login(username="buyer_an", password="Buyer@123"))
+
+        detail_cod = cli.get(reverse("orders:order_detail", args=[order.order_code]))
+        self.assertNotContains(detail_cod, "(không cần đối soát chuyển khoản)")
+        self.assertContains(detail_cod, "Đổi phương thức thanh toán")
+
+        # Doi tu COD -> Chuyen khoan
+        cli.post(
+            reverse("orders:change_payment_method", args=[order.order_code]),
+            {"payment_method": Order.PAYMENT_TRANSFER},
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.payment_method, Order.PAYMENT_TRANSFER)
+        self.assertEqual(order.payment_status, Order.PAY_PENDING_VERIFY)
+
+        # Doi lai Chuyen khoan -> COD
+        cli.post(
+            reverse("orders:change_payment_method", args=[order.order_code]),
+            {"payment_method": Order.PAYMENT_COD},
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.payment_method, Order.PAYMENT_COD)
+        self.assertEqual(order.payment_status, Order.PAY_UNPAID)
+
+        # Khi don da thu tien hoac hoan tat thi khong cho doi phuong thuc thanh toan
+        order.order_status = Order.STATUS_COMPLETED
+        order.payment_status = Order.PAY_PAID
+        order.save()
+        cli.post(
+            reverse("orders:change_payment_method", args=[order.order_code]),
+            {"payment_method": Order.PAYMENT_TRANSFER},
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.payment_method, Order.PAYMENT_COD)
 
     def test_m10_m11_group_buy_edit_unlock_close_expire_and_idempotency(self):
         c1 = GroupBuyCampaign.objects.get(code="GOM-HTX-TANPHU-01")

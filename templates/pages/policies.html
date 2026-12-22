@@ -16,7 +16,8 @@ tiếp nhận khiếu nại theo mã đơn trên AgriLink.{% endblock %}
         <li class="mb-2"><strong>Hai hình thức nhận hàng:</strong> Giao tận nơi (tính phí theo đơn từng gian hàng) hoặc
           giao tập trung tại điểm HTX (chia đều phí xe tải).</li>
         <li class="mb-2"><strong>Kiểm đếm khi nhận:</strong> Hộ nông dân / đại diện HTX đối chiếu đúng mã đơn
-          <code>AGL-...</code>, quy cách bao 25 kg và số lượng bao thực nhận trên biên nhận.</li>
+          <code>AGL-...</code>, quy cách bao 25 kg và số lượng bao thực nhận trên biên nhận.
+        </li>
         <li><strong>Đổi trả miễn phí:</strong> Nhà bán chịu trách nhiệm bù hoặc đổi mới trong 48 giờ nếu giao thiếu bao,
           rách bao ẩm mốc hoặc sai nguồn gốc công bố.</li>
       </ul>
@@ -41,45 +42,10 @@ tiếp nhận khiếu nại theo mã đơn trên AgriLink.{% endblock %}
   </div>
 </div>
 
-<div class="card card-agri bg-white p-4 mb-4">
-  <h2 class="h5 fw-bold text-agri mb-3">3. Bảng kiểm soát rủi ro giao dịch</h2>
-  <div class="table-responsive">
-    <table class="table table-bordered align-middle small mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Rủi ro nghiệp vụ</th>
-          <th>Biện pháp kỹ thuật & quy trình trên AgriLink</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="fw-semibold">Bán vượt tồn kho / bấm đặt hai lần</td>
-          <td>Khóa dòng tồn kho trong giao dịch CSDL (<code>select_for_update</code>) kết hợp khóa chống lặp
-            <code>idempotency_key</code>.</td>
-        </tr>
-        <tr>
-          <td class="fw-semibold">Chuyển khoản sai số tiền hoặc báo lặp webhook</td>
-          <td>Tách trạng thái đơn và trạng thái tiền; đối chiếu mã + số tiền; dùng <code>callback_event_id</code> duy
-            nhất để bỏ qua thông báo lặp.</td>
-        </tr>
-        <tr>
-          <td class="fw-semibold">Đợt gom hết hạn nhưng không đủ 100 bao</td>
-          <td>Đóng đợt sang trạng thái hết hạn, không sinh đơn hàng và không thu tiền của hộ tham gia.</td>
-        </tr>
-        <tr>
-          <td class="fw-semibold">Truy cập trái phép đơn hàng giữa các shop/khách</td>
-          <td>Kiểm tra quyền sở hữu ở tầng View máy chủ, trả mã lỗi 403 khi shop B mở đơn shop A hoặc khách B mở đơn
-            khách A.</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
 <div id="khieu-nai" class="card card-agri bg-white p-4">
   <div class="row g-4">
     <div class="col-lg-6">
-      <h2 class="h5 fw-bold text-agri mb-2">4. Gửi khiếu nại & đối chiếu theo mã đơn</h2>
+      <h2 class="h5 fw-bold text-agri mb-2">3. Gửi khiếu nại & đối chiếu theo mã đơn</h2>
       <p class="small text-muted">Nhập mã đơn hàng (VD: khi giao thiếu bao hoặc lệch số tiền đối soát) để sàn và nhà sản
         xuất kiểm tra chứng từ.</p>
       <form method="post">

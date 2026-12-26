@@ -68,10 +68,15 @@ tiếp nhận khiếu nại theo mã đơn trên AgriLink.{% endblock %}
         <div class="list-group-item px-0">
           <div class="d-flex justify-content-between">
             <strong>Mã đơn: {{ cp.order_code }}</strong>
-            <span class="badge bg-warning text-dark">{{ cp.get_status_display }}</span>
+            <span class="badge {% if cp.status == 'resolved' %}bg-success{% elif cp.status == 'investigating' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">{{ cp.get_status_display }}</span>
           </div>
           <div class="small text-muted">{{ cp.get_reason_display }} · {{ cp.created_at|date:"d/m/Y H:i" }}</div>
           <div class="small">{{ cp.description }}</div>
+          {% if cp.resolution_note %}
+            <div class="small mt-1 p-2 rounded bg-agri-soft border-start border-3 border-success">
+              <strong>Phản hồi xử lý:</strong> {{ cp.resolution_note }}
+            </div>
+          {% endif %}
         </div>
         {% endfor %}
       </div>

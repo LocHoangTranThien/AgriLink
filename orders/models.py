@@ -300,7 +300,15 @@ class Complaint(models.Model):
     description = models.TextField()
     status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=STATUS_OPEN)
     resolution_note = models.TextField(blank=True)
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="handled_complaints",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = "Khiếu nại đơn hàng"

@@ -19,8 +19,8 @@
           {% if user.is_authenticated %}<strong>{{ user.get_full_name|default:user.username }}</strong>
           <a href="{% url 'accounts:profile' %}">Hồ sơ của tôi</a>
           <a href="{% url 'orders:order_list' %}">Đơn của tôi</a>
-          {% if user.is_seller %}<a href="{% url 'orders:vendor_orders' %}">Đơn hàng người mua</a><a href="{% url 'catalog:vendor_dashboard' %}">Quản lý gian hàng</a>{% endif %}
-          {% if user.is_platform_admin %}<a href="{% url 'orders:admin_orders' %}">Đơn hàng người mua</a><a href="{% url 'catalog:admin_moderation' %}">Quản trị sàn</a>{% endif %}
+          {% if user.is_seller %}<a href="{% url 'orders:vendor_orders' %}">Đơn hàng người mua</a><a href="{% url 'orders:complaints_manage' %}">Xử lý khiếu nại</a><a href="{% url 'catalog:vendor_dashboard' %}">Quản lý gian hàng</a>{% endif %}
+          {% if user.is_platform_admin %}<a href="{% url 'orders:admin_orders' %}">Đơn hàng người mua</a><a href="{% url 'orders:complaints_manage' %}">Xử lý khiếu nại</a><a href="{% url 'catalog:admin_moderation' %}">Quản trị sàn</a>{% endif %}
           {% else %}<a href="{% url 'accounts:login' %}">Đăng nhập</a><a href="{% url 'accounts:register' %}">Tạo tài khoản</a>{% endif %}
           <a href="{% url 'catalog:product_list' %}">Danh mục vật tư</a><a href="{% url 'catalog:vendor_ranking' %}">Xếp hạng nhà bán</a><a href="{% url 'catalog:compare' %}">So sánh giá</a>
           <a href="{% url 'orders:rfq_list' %}">Hỏi giá mua số lượng lớn</a>

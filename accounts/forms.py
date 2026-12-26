@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.password_validation import validate_password
 from django.utils.text import slugify
 
 from accounts.models import User
@@ -122,3 +123,57 @@ class ProfileUpdateForm(forms.ModelForm):
             "cooperative_name": forms.TextInput(attrs={"class": "form-control"}),
             "buyer_type": forms.Select(attrs={"class": "form-select"}),
         }
+
+
+class ForgotPasswordRequestForm(forms.Form):
+    email = forms.EmailField(
+        label="Email đã đăng ký tài khoản",
+        widget=forms.EmailInput(
+            attrs={"class": "form-control", "placeholder": "VD: nongdan@agrilink.vn", "autocomplete": "email"}
+        ),
+    )
+
+
+class ResetPasswordWithOTPForm(forms.Form):
+    email = forms.EmailField(
+        label="Email tài khoản",
+        widget=forms.EmailInput(attrs={"class": "form-control", "autocomplete": "email"}),
+    )
+    otp_code = forms.CharField(
+        max_length=6,
+        min_length=6,
+        label="Mã OTP (6 chữ số từ email)",
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Nhập 6 chữ số OTP",
+                "inputmode": "numeric",
+                "maxlength": "6",
+                "autocomplete": "one-time-code",
+            }
+        ),
+    )
+    new_password1 = forms.CharField(
+        label="Mật khẩu mới",
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+    )
+    new_password2 = forms.CharField(
+        label="Nhập lại mật khẩu mới",
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+    )
+
+    def clean_otp_code(self):
+        code = (self.cleaned_data.get("otp_code") or "").strip()
+        if not code.isdigit() or len(code) != 6:
+            raise forms.ValidationError("Mã OTP phải gồm đúng 6 chữ số.")
+        return code
+
+    def clean(self):
+        cleaned = super().clean()
+        pw1 = cleaned.get("new_password1")
+        pw2 = cleaned.get("new_password2")
+        if pw1 and pw2 and pw1 != pw2:
+            self.add_error("new_password2", "Hai mật khẩu mới chưa khớp.")
+        elif pw1:
+            validate_password(pw1)
+        return cleaned

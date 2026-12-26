@@ -1,5 +1,11 @@
+from datetime import timedelta
+import hashlib
+import hmac
+import secrets
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 
 
 class User(AbstractUser):
@@ -52,3 +58,63 @@ class User(AbstractUser):
     def __str__(self) -> str:
         full_name = self.get_full_name().strip() or self.username
         return f"{full_name} ({self.get_role_display()})"
+
+
+class PasswordResetOTP(models.Model):
+    """Mã OTP 6 số gửi qua email để đặt lại mật khẩu."""
+
+    EXPIRY_MINUTES = 10
+    MAX_ATTEMPTS = 5
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="password_reset_otps",
+    )
+    email = models.EmailField()
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Mã OTP quên mật khẩu"
+        verbose_name_plural = "Mã OTP quên mật khẩu"
+        ordering = ["-created_at", "-id"]
+
+    @staticmethod
+    def hash_code(user_id: int, raw_code: str) -> str:
+        payload = f"{settings.SECRET_KEY}:{user_id}:{raw_code.strip()}".encode("utf-8")
+        return hashlib.sha256(payload).hexdigest()
+
+    @classmethod
+    def issue_for_user(cls, user: User) -> tuple["PasswordResetOTP", str]:
+        cls.objects.filter(user=user, is_used=False).update(is_used=True)
+        raw_code = f"{secrets.randbelow(1000000):06d}"
+        otp = cls.objects.create(
+            user=user,
+            email=user.email,
+            code_hash=cls.hash_code(user.id, raw_code),
+            expires_at=timezone.now() + timedelta(minutes=cls.EXPIRY_MINUTES),
+        )
+        return otp, raw_code
+
+    def is_expired(self) -> bool:
+        return timezone.now() > self.expires_at
+
+    def verify_code(self, raw_code: str) -> bool:
+        if self.is_used or self.is_expired() or self.attempts >= self.MAX_ATTEMPTS:
+            return False
+        expected = self.code_hash
+        provided = self.hash_code(self.user_id, raw_code)
+        if hmac.compare_digest(expected, provided):
+            return True
+        self.attempts += 1
+        if self.attempts >= self.MAX_ATTEMPTS:
+            self.is_used = True
+        self.save(update_fields=["attempts", "is_used"])
+        return False
+
+    def __str__(self) -> str:
+        return f"OTP {self.email} ({'Đã dùng' if self.is_used else 'Đang hiệu lực'})"

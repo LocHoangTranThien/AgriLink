@@ -200,6 +200,27 @@
       {% if order.vendor.phone %}<a class="btn btn-outline-primary mb-2" href="tel:{{ order.vendor.phone }}">Gọi nhà sản xuất · {{ order.vendor.phone }}</a>{% endif %}
       <p class="small text-muted mb-2">Nếu giao thiếu bao, rách bao hoặc lệch tiền, gửi yêu cầu kèm mã đơn <code>{{ order.order_code }}</code>.</p>
       <a href="{% url 'pages:policies' %}?order_code={{ order.order_code }}#khieu-nai" class="btn btn-sm btn-outline-danger w-100">Gửi khiếu nại cho đơn này</a>
+      {% if order.complaints.all %}
+        <hr class="my-2">
+        <div class="small fw-bold mb-1">Khiếu nại của đơn này:</div>
+        {% for cp in order.complaints.all %}
+          <div class="p-2 rounded bg-light small mb-2">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span>{{ cp.get_reason_display }}</span>
+              <span class="badge {% if cp.status == 'resolved' %}bg-success{% elif cp.status == 'investigating' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">{{ cp.get_status_display }}</span>
+            </div>
+            <div>{{ cp.description }}</div>
+            {% if cp.resolution_note %}
+              <div class="mt-1 p-1 rounded bg-agri-soft border-start border-3 border-success">
+                <strong>Kết quả xử lý:</strong> {{ cp.resolution_note }}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      {% endif %}
+      {% if is_order_vendor or user.is_platform_admin %}
+        <a href="{% url 'orders:complaints_manage' %}?q={{ order.order_code }}" class="btn btn-sm btn-outline-secondary w-100 mt-1">Quản lý & xử lý khiếu nại</a>
+      {% endif %}
     </div>
 
     {% if can_review or existing_review %}

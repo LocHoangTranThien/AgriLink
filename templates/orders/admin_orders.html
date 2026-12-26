@@ -10,6 +10,7 @@
     <p class="text-muted mb-0">Theo dõi và xử lý tất cả đơn hàng của hộ nông dân, trang trại và HTX.</p>
   </div>
   <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'orders:complaints_manage' %}" class="btn btn-outline-danger btn-sm fw-semibold">Xử lý khiếu nại</a>
     <a href="{% url 'orders:payment_test_console' %}" class="btn btn-outline-primary btn-sm fw-semibold">Bàn đối soát chuyển khoản</a>
     <a href="{% url 'catalog:admin_moderation' %}" class="btn btn-outline-secondary btn-sm">← Về quản trị sàn</a>
   </div>

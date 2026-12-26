@@ -7,6 +7,7 @@ from orders.views import (
     cart_update_view,
     change_payment_method_view,
     checkout_view,
+    complaints_manage_view,
     order_detail_view,
     order_list_view,
     payment_test_console_view,
@@ -30,6 +31,7 @@ urlpatterns = [
     path("thanh-toan-thu/", payment_test_console_view, name="payment_test_console"),
     path("thanh-toan-thu/<str:order_code>/", payment_test_console_view, name="payment_test_order"),
     path("bao-gia-rfq/", rfq_list_view, name="rfq_list"),
+    path("khieu-nai/", complaints_manage_view, name="complaints_manage"),
     path("<str:order_code>/doi-thanh-toan/", change_payment_method_view, name="change_payment_method"),
     path("<str:order_code>/", order_detail_view, name="order_detail"),
 ]

@@ -23,7 +23,7 @@ class CheckoutForm(forms.Form):
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
     )
     payment_method = forms.ChoiceField(
-        choices=[(Order.PAYMENT_COD, "Trả tiền mặt khi nhận hàng"), (Order.PAYMENT_TRANSFER, "Chuyển khoản mô phỏng có mã tham chiếu")],
+        choices=[(Order.PAYMENT_COD, "Trả tiền mặt khi nhận hàng"), (Order.PAYMENT_TRANSFER, "Chuyển khoản")],
         label="Phương thức thanh toán",
         widget=forms.RadioSelect,
         initial=Order.PAYMENT_COD,

@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -12,7 +13,7 @@ from accounts.decorators import admin_required, seller_required
 from catalog.models import Product, Vendor
 from catalog.pricing import calculate_tier_pricing, get_sorted_tiers
 from orders.forms import CheckoutForm, RFQCreateForm
-from orders.models import Cart, CartItem, Coupon, Order, OrderItem, PaymentTransaction, RFQRequest
+from orders.models import Cart, CartItem, Complaint, Coupon, Order, OrderItem, PaymentTransaction, RFQRequest
 from orders.services import (
     CheckoutError,
     checkout_cart,
@@ -638,3 +639,62 @@ def rfq_list_view(request):
         rfqs = RFQRequest.objects.filter(buyer=request.user).select_related("buyer", "vendor", "product", "converted_order")
 
     return render(request, "orders/rfq_list.html", {"form": form, "rfqs": rfqs})
+
+
+@seller_required
+def complaints_manage_view(request):
+    """Nhà bán (cho đơn thuộc gian hàng mình) và Quản trị viên (toàn sàn) xử lý khiếu nại."""
+    vendor = getattr(request.user, "vendor", None)
+    if not request.user.is_platform_admin and not vendor:
+        raise PermissionDenied("Tài khoản chưa gắn gian hàng để xử lý khiếu nại.")
+
+    if request.method == "POST":
+        complaint = get_object_or_404(Complaint.objects.select_related("order", "order__vendor"), pk=request.POST.get("complaint_id"))
+        if not request.user.is_platform_admin:
+            if not complaint.order or complaint.order.vendor_id != vendor.id:
+                raise PermissionDenied("Bạn không có quyền xử lý khiếu nại của gian hàng khác.")
+
+        new_status = (request.POST.get("status") or "").strip()
+        resolution_note = (request.POST.get("resolution_note") or "").strip()
+        valid_statuses = dict(Complaint.STATUS_CHOICES)
+        if new_status not in valid_statuses:
+            messages.error(request, "Trạng thái xử lý khiếu nại không hợp lệ.")
+            return redirect("orders:complaints_manage")
+
+        complaint.status = new_status
+        complaint.resolution_note = resolution_note
+        complaint.handled_by = request.user
+        complaint.save(update_fields=["status", "resolution_note", "handled_by", "updated_at"])
+        messages.success(
+            request,
+            f"Đã cập nhật khiếu nại #{complaint.id} (đơn {complaint.order_code}) sang '{valid_statuses[new_status]}'.",
+        )
+        return redirect("orders:complaints_manage")
+
+    status_filter = (request.GET.get("trang_thai") or "").strip()
+    q = (request.GET.get("q") or "").strip()
+
+    complaints = Complaint.objects.select_related("order", "order__vendor", "reporter", "handled_by")
+    if not request.user.is_platform_admin:
+        complaints = complaints.filter(order__vendor=vendor)
+    if status_filter:
+        complaints = complaints.filter(status=status_filter)
+    if q:
+        complaints = complaints.filter(
+            Q(order_code__icontains=q)
+            | Q(reporter_name__icontains=q)
+            | Q(reporter_phone__icontains=q)
+            | Q(description__icontains=q)
+        )
+
+    return render(
+        request,
+        "orders/complaints_manage.html",
+        {
+            "complaints": complaints,
+            "status_choices": Complaint.STATUS_CHOICES,
+            "status_filter": status_filter,
+            "q": q,
+            "vendor": vendor,
+        },
+    )

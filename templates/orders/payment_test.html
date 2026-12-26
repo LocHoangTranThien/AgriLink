@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% load humanize %}
 
-{% block title %}Đối soát thanh toán thử | AgriLink{% endblock %}
+{% block title %}Đối soát thanh toán | AgriLink{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <div>
-    <h1 class="h3 fw-bold text-agri mb-1">Bàn mô phỏng đối soát thanh toán thử</h1>
+    <h1 class="h3 fw-bold text-agri mb-1">Bàn đối soát thanh toán</h1>
     <p class="text-muted mb-0">
       Tách biệt <strong>trạng thái đơn</strong> và <strong>trạng thái tiền</strong> cho các đơn chuyển khoản.
     </p>
   </div>
   <div class="d-flex gap-2">
     {% if user.is_platform_admin %}
-      <a href="{% url 'orders:admin_orders' %}" class="btn btn-outline-success btn-sm fw-semibold">Đơn hàng người mua</a>
+    <a href="{% url 'orders:admin_orders' %}" class="btn btn-outline-success btn-sm fw-semibold">Đơn hàng người mua</a>
     {% elif user.is_seller %}
-      <a href="{% url 'orders:vendor_orders' %}" class="btn btn-outline-success btn-sm fw-semibold">Đơn hàng người mua</a>
+    <a href="{% url 'orders:vendor_orders' %}" class="btn btn-outline-success btn-sm fw-semibold">Đơn hàng người mua</a>
     {% endif %}
   </div>
 </div>
@@ -27,13 +27,14 @@
       <h2 class="h6 fw-bold mb-2">Chọn đơn hàng cần đối soát</h2>
       <div class="list-group list-group-flush">
         {% for o in available_orders %}
-          <a href="{% url 'orders:payment_test_order' o.order_code %}" class="list-group-item list-group-item-action {% if o.id == selected_order.id %}active{% endif %}">
-            <div class="d-flex justify-content-between">
-              <strong>{{ o.order_code }}</strong>
-              <span>{{ o.total_amount|intcomma }}đ</span>
-            </div>
-            <div class="small">Đơn: {{ o.get_order_status_display }} · Tiền: {{ o.get_payment_status_display }}</div>
-          </a>
+        <a href="{% url 'orders:payment_test_order' o.order_code %}"
+          class="list-group-item list-group-item-action {% if o.id == selected_order.id %}active{% endif %}">
+          <div class="d-flex justify-content-between">
+            <strong>{{ o.order_code }}</strong>
+            <span>{{ o.total_amount|intcomma }}đ</span>
+          </div>
+          <div class="small">Đơn: {{ o.get_order_status_display }} · Tiền: {{ o.get_payment_status_display }}</div>
+        </a>
         {% endfor %}
       </div>
     </div>
@@ -44,74 +45,68 @@
       <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
           <h2 class="h5 fw-bold mb-0">Đơn: {{ selected_order.order_code }}</h2>
-          <div class="small text-muted">Số tiền kỳ vọng: <strong>{{ selected_order.total_amount|intcomma }}đ</strong> · Phương thức: {{ selected_order.get_payment_method_display }}</div>
+          <div class="small text-muted">Số tiền kỳ vọng: <strong>{{ selected_order.total_amount|intcomma }}đ</strong> ·
+            Phương thức: {{ selected_order.get_payment_method_display }}</div>
         </div>
-        <span class="badge {% if selected_order.payment_status == 'paid' %}bg-success{% elif selected_order.payment_status == 'mismatched' %}bg-danger{% else %}bg-warning text-dark{% endif %} fs-6">
+        <span
+          class="badge {% if selected_order.payment_status == 'paid' %}bg-success{% elif selected_order.payment_status == 'mismatched' %}bg-danger{% else %}bg-warning text-dark{% endif %} fs-6">
           {{ selected_order.get_payment_status_display }}
         </span>
       </div>
 
       {% if selected_order.payment_method == 'cod' %}
-        <div class="alert alert-info mb-3">
-          Đơn <strong>{{ selected_order.order_code }}</strong> sử dụng phương thức <strong>COD (thanh toán khi nhận hàng)</strong>.
-          Nhà bán xác nhận, giao hàng và hoàn tất đơn tại <a href="{% url 'orders:order_detail' selected_order.order_code %}">chi tiết đơn hàng</a>.
-        </div>
+      <div class="alert alert-info mb-3">
+        Đơn <strong>{{ selected_order.order_code }}</strong> sử dụng phương thức <strong>COD (thanh toán khi nhận
+          hàng)</strong>.
+        Nhà bán xác nhận, giao hàng và hoàn tất đơn tại <a
+          href="{% url 'orders:order_detail' selected_order.order_code %}">chi tiết đơn hàng</a>.
+      </div>
       {% else %}
-        {% include "includes/payment_qr_box.html" with qr_order=selected_order %}
+      {% include "includes/payment_qr_box.html" with qr_order=selected_order %}
 
-        <h3 class="h6 fw-bold text-agri">Đối soát chuyển khoản</h3>
-        <div class="mb-3">
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <form method="post">
-              {% csrf_token %}
-              <input type="hidden" name="scenario" value="matched">
-              <button type="submit" class="btn btn-success fw-semibold px-3">1. Đúng mã & đúng tiền</button>
-            </form>
-            <button
-              type="button"
-              id="toggle-mismatch-btn"
-              class="btn btn-danger fw-semibold px-3"
-              aria-expanded="false"
-              aria-controls="mismatch-panel"
-            >
-              2. Sai số tiền
-            </button>
-          </div>
-
-          <div id="mismatch-panel" class="d-none mt-2">
-            <form method="post" class="card card-body bg-light p-3 border-danger" id="mismatch-form" data-expected-amount="{{ selected_order.total_amount }}">
-              {% csrf_token %}
-              <input type="hidden" name="scenario" value="mismatched">
-              <label class="form-label fw-semibold mb-2" for="received-amount-input">
-                Số tiền thực nhận (đ) — phải khác {{ selected_order.total_amount|intcomma }}đ
-              </label>
-              <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch">
-                <input
-                  id="received-amount-input"
-                  type="number"
-                  name="received_amount"
-                  min="0"
-                  step="1000"
-                  required
-                  class="form-control flex-grow-1"
-                  placeholder="Nhập số tiền khác {{ selected_order.total_amount }}"
-                >
-                <button type="submit" class="btn btn-danger btn-lg px-4 fw-semibold flex-shrink-0">Ghi nhận sai tiền</button>
-              </div>
-              <div id="mismatch-error" class="text-danger small mt-2 d-none">
-                Số tiền thực nhận phải khác số tiền kỳ vọng ({{ selected_order.total_amount|intcomma }}đ).
-              </div>
-            </form>
-          </div>
+      <h3 class="h6 fw-bold text-agri">Đối soát chuyển khoản</h3>
+      <div class="mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="scenario" value="matched">
+            <button type="submit" class="btn btn-success fw-semibold px-3">1. Đúng mã & đúng tiền</button>
+          </form>
+          <button type="button" id="toggle-mismatch-btn" class="btn btn-danger fw-semibold px-3" aria-expanded="false"
+            aria-controls="mismatch-panel">
+            2. Sai số tiền
+          </button>
         </div>
 
-        {% if selected_order.payment_status == 'mismatched' and user.is_platform_admin %}
-          <form method="post" class="mb-3">
+        <div id="mismatch-panel" class="d-none mt-2">
+          <form method="post" class="card card-body bg-light p-3 border-danger" id="mismatch-form"
+            data-expected-amount="{{ selected_order.total_amount }}">
             {% csrf_token %}
-            <input type="hidden" name="action" value="admin_confirm_mismatch">
-            <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">Quản trị viên duyệt khớp thủ công sau kiểm tra</button>
+            <input type="hidden" name="scenario" value="mismatched">
+            <label class="form-label fw-semibold mb-2" for="received-amount-input">
+              Số tiền thực nhận (đ) — phải khác {{ selected_order.total_amount|intcomma }}đ
+            </label>
+            <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch">
+              <input id="received-amount-input" type="number" name="received_amount" min="0" step="1000" required
+                class="form-control flex-grow-1" placeholder="Nhập số tiền khác {{ selected_order.total_amount }}">
+              <button type="submit" class="btn btn-danger btn-lg px-4 fw-semibold flex-shrink-0">Ghi nhận sai
+                tiền</button>
+            </div>
+            <div id="mismatch-error" class="text-danger small mt-2 d-none">
+              Số tiền thực nhận phải khác số tiền kỳ vọng ({{ selected_order.total_amount|intcomma }}đ).
+            </div>
           </form>
-        {% endif %}
+        </div>
+      </div>
+
+      {% if selected_order.payment_status == 'mismatched' and user.is_platform_admin %}
+      <form method="post" class="mb-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="admin_confirm_mismatch">
+        <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">Quản trị viên duyệt khớp thủ công sau
+          kiểm tra</button>
+      </form>
+      {% endif %}
       {% endif %}
 
       <h3 class="h6 fw-bold">Lịch sử log đối soát</h3>
@@ -127,14 +122,16 @@
           </thead>
           <tbody>
             {% for tx in transactions %}
-              <tr>
-                <td><code>{{ tx.callback_event_id }}</code></td>
-                <td><code>{{ tx.reference_code }}</code></td>
-                <td>{{ tx.received_amount|intcomma }}đ</td>
-                <td>{{ tx.get_result_display }}</td>
-              </tr>
+            <tr>
+              <td><code>{{ tx.callback_event_id }}</code></td>
+              <td><code>{{ tx.reference_code }}</code></td>
+              <td>{{ tx.received_amount|intcomma }}đ</td>
+              <td>{{ tx.get_result_display }}</td>
+            </tr>
             {% empty %}
-              <tr><td colspan="4" class="text-muted small">Chưa có giao dịch thử nào.</td></tr>
+            <tr>
+              <td colspan="4" class="text-muted small">Chưa có giao dịch thử nào.</td>
+            </tr>
             {% endfor %}
           </tbody>
         </table>
@@ -143,40 +140,40 @@
   </div>
 </div>
 {% else %}
-  <div class="card card-agri bg-white p-4">Chưa có đơn hàng chuyển khoản nào để đối soát.</div>
+<div class="card card-agri bg-white p-4">Chưa có đơn hàng chuyển khoản nào để đối soát.</div>
 {% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
-(function () {
-  const toggleBtn = document.getElementById("toggle-mismatch-btn");
-  const panel = document.getElementById("mismatch-panel");
-  const form = document.getElementById("mismatch-form");
-  const input = document.getElementById("received-amount-input");
-  const errEl = document.getElementById("mismatch-error");
-  if (!toggleBtn || !panel || !form || !input) return;
+  (function () {
+    const toggleBtn = document.getElementById("toggle-mismatch-btn");
+    const panel = document.getElementById("mismatch-panel");
+    const form = document.getElementById("mismatch-form");
+    const input = document.getElementById("received-amount-input");
+    const errEl = document.getElementById("mismatch-error");
+    if (!toggleBtn || !panel || !form || !input) return;
 
-  toggleBtn.addEventListener("click", function () {
-    const isHidden = panel.classList.contains("d-none");
-    panel.classList.toggle("d-none", !isHidden);
-    toggleBtn.setAttribute("aria-expanded", String(isHidden));
-    if (isHidden) {
-      input.focus();
-    }
-  });
+    toggleBtn.addEventListener("click", function () {
+      const isHidden = panel.classList.contains("d-none");
+      panel.classList.toggle("d-none", !isHidden);
+      toggleBtn.setAttribute("aria-expanded", String(isHidden));
+      if (isHidden) {
+        input.focus();
+      }
+    });
 
-  const expected = parseInt(form.dataset.expectedAmount || "0", 10);
-  input.addEventListener("input", function () {
-    const val = parseInt(input.value, 10);
-    if (!Number.isNaN(val) && val === expected) {
-      input.setCustomValidity("Số tiền thực nhận phải khác số tiền kỳ vọng.");
-      if (errEl) errEl.classList.remove("d-none");
-    } else {
-      input.setCustomValidity("");
-      if (errEl) errEl.classList.add("d-none");
-    }
-  });
-})();
+    const expected = parseInt(form.dataset.expectedAmount || "0", 10);
+    input.addEventListener("input", function () {
+      const val = parseInt(input.value, 10);
+      if (!Number.isNaN(val) && val === expected) {
+        input.setCustomValidity("Số tiền thực nhận phải khác số tiền kỳ vọng.");
+        if (errEl) errEl.classList.remove("d-none");
+      } else {
+        input.setCustomValidity("");
+        if (errEl) errEl.classList.add("d-none");
+      }
+    });
+  })();
 </script>
 {% endblock %}

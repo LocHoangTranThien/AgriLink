@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Xử lý khiếu nại đơn hàng | AgriLink{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h1 class="h3 fw-bold text-agri mb-1">
+      {% if user.is_platform_admin %}Quản lý & xử lý khiếu nại toàn sàn{% else %}Xử lý khiếu nại gian hàng: {{ vendor.name }}{% endif %}
+    </h1>
+    <p class="text-muted mb-0">Đối chiếu chứng từ theo mã đơn, cập nhật trạng thái xử lý và phản hồi cho người mua.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if user.is_platform_admin %}
+      <a href="{% url 'orders:admin_orders' %}" class="btn btn-outline-success btn-sm fw-semibold">Đơn hàng người mua</a>
+      <a href="{% url 'catalog:admin_moderation' %}" class="btn btn-outline-secondary btn-sm">← Về quản trị sàn</a>
+    {% else %}
+      <a href="{% url 'orders:vendor_orders' %}" class="btn btn-outline-success btn-sm fw-semibold">Đơn hàng người mua</a>
+      <a href="{% url 'catalog:vendor_dashboard' %}" class="btn btn-outline-secondary btn-sm">← Về gian hàng</a>
+    {% endif %}
+  </div>
+</div>
+
+<form method="get" class="card card-agri bg-white p-3 mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold" for="complaint-q">Tìm theo mã đơn, người gửi hoặc nội dung</label>
+      <input id="complaint-q" type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="VD: AGL-..., 0911...">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold" for="complaint-status">Trạng thái xử lý</label>
+      <select id="complaint-status" name="trang_thai" class="form-select form-select-sm">
+        <option value="">Tất cả trạng thái</option>
+        {% for val, label in status_choices %}
+          <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-agri btn-sm w-100 fw-semibold">Lọc</button>
+      <a href="{% url 'orders:complaints_manage' %}" class="btn btn-outline-secondary btn-sm">Xóa</a>
+    </div>
+  </div>
+</form>
+
+<div class="d-grid gap-3">
+  {% for cp in complaints %}
+    <div class="card card-agri bg-white p-3 p-md-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+        <div>
+          <span class="badge bg-light text-dark border me-1">#{{ cp.id }}</span>
+          <strong>Mã đơn:</strong>
+          {% if cp.order %}
+            <a href="{% url 'orders:order_detail' cp.order.order_code %}" class="fw-bold text-decoration-none">{{ cp.order.order_code }}</a>
+            <span class="small text-muted">· Gian hàng: {{ cp.order.vendor.name }}</span>
+          {% else %}
+            <code>{{ cp.order_code }}</code>
+            <span class="small text-muted">(chưa khớp mã đơn trong hệ thống)</span>
+          {% endif %}
+        </div>
+        <span class="badge {% if cp.status == 'resolved' %}bg-success{% elif cp.status == 'investigating' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %} fs-6">
+          {{ cp.get_status_display }}
+        </span>
+      </div>
+
+      <div class="small text-muted mb-2">
+        <strong>Người gửi:</strong> {{ cp.reporter_name }} ({{ cp.reporter_phone }}) ·
+        <strong>Vấn đề:</strong> {{ cp.get_reason_display }} ·
+        <strong>Gửi lúc:</strong> {{ cp.created_at|date:"d/m/Y H:i" }}
+      </div>
+      <div class="p-2 rounded bg-light small mb-3">{{ cp.description }}</div>
+
+      <form method="post" class="row g-2 align-items-end">
+        {% csrf_token %}
+        <input type="hidden" name="complaint_id" value="{{ cp.id }}">
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold" for="status-{{ cp.id }}">Trạng thái mới</label>
+          <select id="status-{{ cp.id }}" name="status" class="form-select form-select-sm">
+            {% for val, label in status_choices %}
+              <option value="{{ val }}" {% if cp.status == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-7">
+          <label class="form-label small fw-semibold" for="note-{{ cp.id }}">Kết quả đối chiếu / Hướng xử lý phản hồi người mua</label>
+          <input
+            id="note-{{ cp.id }}"
+            type="text"
+            name="resolution_note"
+            value="{{ cp.resolution_note }}"
+            class="form-control form-control-sm"
+            placeholder="VD: Đã gửi bù 1 bao vào chuyến xe ngày mai / Đã hoàn chênh lệch..."
+          >
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-agri btn-sm w-100 fw-semibold">Cập nhật xử lý</button>
+        </div>
+      </form>
+      {% if cp.handled_by %}
+        <div class="small text-muted mt-2">
+          Cập nhật gần nhất bởi <strong>{{ cp.handled_by.get_full_name|default:cp.handled_by.username }}</strong> lúc {{ cp.updated_at|date:"d/m/Y H:i" }}.
+        </div>
+      {% endif %}
+    </div>
+  {% empty %}
+    <div class="card card-agri bg-white p-4 text-center text-muted">
+      Chưa có khiếu nại nào phù hợp với bộ lọc.
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

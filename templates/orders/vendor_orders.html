@@ -7,6 +7,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <h1 class="h3 fw-bold text-agri mb-0">Đơn hàng thuộc gian hàng: {{ vendor.name }}</h1>
   <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'orders:complaints_manage' %}" class="btn btn-outline-danger btn-sm fw-semibold">Xử lý khiếu nại</a>
     <a href="{% url 'orders:payment_test_console' %}" class="btn btn-outline-primary btn-sm fw-semibold">Bàn đối soát chuyển khoản</a>
     <a href="{% url 'catalog:vendor_dashboard' %}" class="btn btn-outline-secondary btn-sm">← Về quản lý sản phẩm</a>
   </div>

@@ -1,8 +1,12 @@
+from datetime import timedelta
+import re
+from django.core import mail
 from django.core.management import call_command
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import PasswordResetOTP, User
 from catalog.models import Category, PriceTier, Product, Vendor, VendorReview
 from catalog.pricing import calculate_tier_pricing
 from groupbuy.models import GroupBuyCampaign, GroupBuyParticipation
@@ -549,6 +553,192 @@ class AgriLinkEndToEndTests(TestCase):
         self.assertEqual(resp_policy.status_code, 302)
         self.assertTrue(Complaint.objects.filter(order_code="AGL-DEMO-404").exists())
 
+    def test_complaint_handling_by_seller_and_admin(self):
+        buyer = User.objects.get(username="buyer_an")
+        p_xanh = Product.objects.get(sku="PBHC-25-XANH")
+        p_phusa = Product.objects.get(sku="PBHC-25-PHUSA")
+
+        order_xanh = Order.objects.create(
+            order_code="AGL-CMP-XANH-01",
+            buyer=buyer,
+            vendor=p_xanh.vendor,
+            delivery_address="Hậu Giang",
+            receiver_name="An",
+            receiver_phone="0911222333",
+            subtotal_amount=300000,
+            shipping_fee=60000,
+            total_amount=360000,
+        )
+        order_phusa = Order.objects.create(
+            order_code="AGL-CMP-PHUSA-01",
+            buyer=buyer,
+            vendor=p_phusa.vendor,
+            delivery_address="Hậu Giang",
+            receiver_name="An",
+            receiver_phone="0911222333",
+            subtotal_amount=310000,
+            shipping_fee=65000,
+            total_amount=375000,
+        )
+        cp_xanh = Complaint.objects.create(
+            order_code=order_xanh.order_code,
+            order=order_xanh,
+            reporter=buyer,
+            reporter_name="Nguyễn Văn An",
+            reporter_phone="0911222333",
+            reason=Complaint.REASON_SHORT,
+            description="Thiếu 1 bao so với phiếu xuất.",
+        )
+        cp_phusa = Complaint.objects.create(
+            order_code=order_phusa.order_code,
+            order=order_phusa,
+            reporter=buyer,
+            reporter_name="Nguyễn Văn An",
+            reporter_phone="0911222333",
+            reason=Complaint.REASON_DAMAGED,
+            description="Rách 1 bao khi bốc xếp.",
+        )
+
+        manage_url = reverse("orders:complaints_manage")
+
+        # Nguoi mua bi chan 403
+        buyer_cli = Client()
+        self.assertTrue(buyer_cli.login(username="buyer_an", password="Buyer@123"))
+        self.assertEqual(buyer_cli.get(manage_url).status_code, 403)
+
+        # Nha ban Xanh chi thay khieu nai cua minh va khong xu ly duoc don cua Phu Sa
+        seller_cli = Client()
+        self.assertTrue(seller_cli.login(username="seller_xanh", password="Seller@123"))
+        list_resp = seller_cli.get(manage_url)
+        self.assertEqual(list_resp.status_code, 200)
+        self.assertContains(list_resp, order_xanh.order_code)
+        self.assertNotContains(list_resp, order_phusa.order_code)
+
+        cross_resp = seller_cli.post(
+            manage_url,
+            {
+                "complaint_id": cp_phusa.id,
+                "status": Complaint.STATUS_RESOLVED,
+                "resolution_note": "Xử lý chéo",
+            },
+        )
+        self.assertEqual(cross_resp.status_code, 403)
+
+        # Nha ban Xanh cap nhat khieu nai cua gian hang minh -> hien thi tren don & chinh sach
+        seller_cli.post(
+            manage_url,
+            {
+                "complaint_id": cp_xanh.id,
+                "status": Complaint.STATUS_RESOLVED,
+                "resolution_note": "Đã giao bù 1 bao ngày 27/12.",
+            },
+        )
+        cp_xanh.refresh_from_db()
+        self.assertEqual(cp_xanh.status, Complaint.STATUS_RESOLVED)
+        self.assertEqual(cp_xanh.handled_by.username, "seller_xanh")
+
+        detail_resp = buyer_cli.get(reverse("orders:order_detail", args=[order_xanh.order_code]))
+        self.assertContains(detail_resp, "Đã giao bù 1 bao ngày 27/12.")
+        policy_resp = buyer_cli.get(reverse("pages:policies"))
+        self.assertContains(policy_resp, "Đã giao bù 1 bao ngày 27/12.")
+
+        # Quan tri vien thay va xu ly duoc moi khieu nai
+        admin_cli = Client()
+        self.assertTrue(admin_cli.login(username="admin", password="Admin@123"))
+        admin_list = admin_cli.get(manage_url)
+        self.assertContains(admin_list, order_xanh.order_code)
+        self.assertContains(admin_list, order_phusa.order_code)
+        admin_cli.post(
+            manage_url,
+            {
+                "complaint_id": cp_phusa.id,
+                "status": Complaint.STATUS_INVESTIGATING,
+                "resolution_note": "Đang đối chiếu ảnh biên nhận với đơn vị vận chuyển.",
+            },
+        )
+        cp_phusa.refresh_from_db()
+        self.assertEqual(cp_phusa.status, Complaint.STATUS_INVESTIGATING)
+        self.assertEqual(cp_phusa.handled_by.username, "admin")
+
+    def test_forgot_password_email_otp_flow(self):
+        client = Client()
+        mail.outbox.clear()
+
+        # Buoc 1: Nhap email -> gui ma OTP 6 so qua email
+        resp1 = client.post(
+            reverse("accounts:forgot_password"),
+            {"email": "an.nongdan@agrilink.vn"},
+        )
+        self.assertEqual(resp1.status_code, 302)
+        reset_page = client.get(reverse("accounts:reset_password_otp"))
+        self.assertNotContains(reset_page, "Môi trường chạy thử chưa cấu hình SMTP")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["an.nongdan@agrilink.vn"])
+        match = re.search(r"\b(\d{6})\b", mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        otp_code = match.group(1)
+
+        # Nhap sai OTP -> tang so lan thu, khong doi mat khau
+        wrong_code = "000000" if otp_code != "000000" else "999999"
+        resp_wrong = client.post(
+            reverse("accounts:reset_password_otp"),
+            {
+                "email": "an.nongdan@agrilink.vn",
+                "otp_code": wrong_code,
+                "new_password1": "NewPass@2026",
+                "new_password2": "NewPass@2026",
+            },
+        )
+        self.assertEqual(resp_wrong.status_code, 200)
+        self.assertContains(resp_wrong, "Mã OTP chưa đúng")
+
+        # Gui lai OTP -> ma cu bi vo hieu hoa, ma moi hoat dong
+        client.post(
+            reverse("accounts:reset_password_otp"),
+            {"action": "resend", "email": "an.nongdan@agrilink.vn"},
+        )
+        self.assertEqual(len(mail.outbox), 2)
+        new_match = re.search(r"\b(\d{6})\b", mail.outbox[1].body)
+        self.assertIsNotNone(new_match)
+        new_otp = new_match.group(1)
+
+        # Nhap dung OTP moi -> dat lai mat khau thanh cong
+        resp_ok = client.post(
+            reverse("accounts:reset_password_otp"),
+            {
+                "email": "an.nongdan@agrilink.vn",
+                "otp_code": new_otp,
+                "new_password1": "NewPass@2026",
+                "new_password2": "NewPass@2026",
+            },
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+
+        # OTP da dung khong dung lai duoc nua
+        otp_record = PasswordResetOTP.objects.filter(email="an.nongdan@agrilink.vn").first()
+        self.assertTrue(otp_record.is_used)
+        self.assertFalse(otp_record.verify_code(new_otp))
+
+        # Dang nhap bang mat khau moi thanh cong
+        login_cli = Client()
+        self.assertTrue(login_cli.login(username="buyer_an", password="NewPass@2026"))
+
+        # OTP het han bi tu choi
+        expired_otp, exp_code = PasswordResetOTP.issue_for_user(User.objects.get(username="buyer_an"))
+        expired_otp.expires_at = timezone.now() - timedelta(minutes=1)
+        expired_otp.save(update_fields=["expires_at"])
+        resp_exp = client.post(
+            reverse("accounts:reset_password_otp"),
+            {
+                "email": "an.nongdan@agrilink.vn",
+                "otp_code": exp_code,
+                "new_password1": "AnotherPass@2026",
+                "new_password2": "AnotherPass@2026",
+            },
+        )
+        self.assertEqual(resp_exp.status_code, 200)
+        self.assertContains(resp_exp, "hết hạn")
+
     def test_all_primary_pages_render_200(self):
         client = Client()
         for url in [
@@ -561,6 +751,8 @@ class AgriLinkEndToEndTests(TestCase):
             reverse("groupbuy:campaign_list"),
             reverse("accounts:login"),
             reverse("accounts:register"),
+            reverse("accounts:forgot_password"),
+            reverse("accounts:reset_password_otp"),
         ]:
             self.assertEqual(client.get(url).status_code, 200, f"Failed on {url}")
 
@@ -572,6 +764,7 @@ class AgriLinkEndToEndTests(TestCase):
             reverse("catalog:vendor_dashboard"),
             reverse("catalog:product_create"),
             reverse("orders:vendor_orders"),
+            reverse("orders:complaints_manage"),
             reverse("groupbuy:campaign_create"),
             reverse("orders:rfq_list"),
         ]:
@@ -632,9 +825,10 @@ class AgriLinkEndToEndTests(TestCase):
             "note": "",
             "idempotency_key": "KEY-PREVIEW-3790K",
         }
-        # Preview mode does not create any orders
+        # Preview mode does not create any orders and checkout copy says "Chuyển khoản" cleanly
         preview_resp = client.post(reverse("orders:checkout"), {**payload, "preview": "1"})
         self.assertEqual(preview_resp.status_code, 200)
+        self.assertNotContains(preview_resp, "mô phỏng có mã tham chiếu")
         self.assertContains(preview_resp, "3.790.000đ")
         self.assertContains(preview_resp, "30.000đ")
         self.assertEqual(Order.objects.filter(buyer=buyer).count(), 0)

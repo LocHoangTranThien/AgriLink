@@ -1,12 +1,14 @@
 from datetime import timedelta
+import json
 import re
+from unittest.mock import MagicMock, patch
 from django.core import mail
 from django.core.management import call_command
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import PasswordResetOTP, User
+from accounts.models import GmailOAuthCredential, PasswordResetOTP, User
 from catalog.models import Category, PriceTier, Product, Vendor, VendorReview
 from catalog.pricing import calculate_tier_pricing
 from groupbuy.models import GroupBuyCampaign, GroupBuyParticipation
@@ -738,6 +740,61 @@ class AgriLinkEndToEndTests(TestCase):
         )
         self.assertEqual(resp_exp.status_code, 200)
         self.assertContains(resp_exp, "hết hạn")
+
+    def test_gmail_oauth_admin_only_and_api_email_backend(self):
+        buyer_cli = Client()
+        self.assertTrue(buyer_cli.login(username="buyer_an", password="Buyer@123"))
+        self.assertEqual(buyer_cli.get(reverse("accounts:gmail_oauth_start")).status_code, 403)
+        self.assertEqual(buyer_cli.get(reverse("accounts:gmail_oauth_callback")).status_code, 403)
+
+        admin_cli = Client()
+        self.assertTrue(admin_cli.login(username="admin", password="Admin@123"))
+
+        with override_settings(GMAIL_CLIENT_ID="test-cid", GMAIL_CLIENT_SECRET="test-secret"):
+            start_resp = admin_cli.get(reverse("accounts:gmail_oauth_start"))
+            self.assertEqual(start_resp.status_code, 302)
+            self.assertIn("accounts.google.com/o/oauth2/v2/auth", start_resp["Location"])
+            state = admin_cli.session["gmail_oauth_state"]
+
+            with patch(
+                "accounts.views.exchange_code_for_tokens",
+                return_value={"access_token": "acc-123", "refresh_token": "ref-xyz"},
+            ), patch(
+                "accounts.views.fetch_gmail_profile_email",
+                return_value="sender@gmail.com",
+            ):
+                cb_resp = admin_cli.get(
+                    reverse("accounts:gmail_oauth_callback"),
+                    {"code": "auth-code-1", "state": state},
+                )
+            self.assertEqual(cb_resp.status_code, 302)
+            cred = GmailOAuthCredential.objects.first()
+            self.assertIsNotNone(cred)
+            self.assertEqual(cred.refresh_token, "ref-xyz")
+            self.assertEqual(cred.sender_email, "sender@gmail.com")
+
+            # Test GmailAPIBackend refresh_token -> Gmail API messages/send
+            from accounts.email_backend import GmailAPIBackend
+            from django.core.mail import EmailMessage
+
+            mock_token_resp = MagicMock()
+            mock_token_resp.__enter__.return_value = mock_token_resp
+            mock_token_resp.read.return_value = json.dumps({"access_token": "acc-fresh"}).encode("utf-8")
+
+            mock_send_resp = MagicMock()
+            mock_send_resp.__enter__.return_value = mock_send_resp
+            mock_send_resp.status = 200
+
+            with patch("urllib.request.urlopen", side_effect=[mock_token_resp, mock_send_resp]) as mock_open:
+                backend = GmailAPIBackend()
+                sent = backend.send_messages(
+                    [EmailMessage("OTP Test", "Ma OTP: 654321", "no-reply@agrilink.vn", ["user@gmail.com"])]
+                )
+            self.assertEqual(sent, 1)
+            self.assertEqual(mock_open.call_count, 2)
+            send_req = mock_open.call_args_list[1][0][0]
+            self.assertIn("gmail/v1/users/me/messages/send", send_req.full_url)
+            self.assertEqual(send_req.headers["Authorization"], "Bearer acc-fresh")
 
     def test_all_primary_pages_render_200(self):
         client = Client()

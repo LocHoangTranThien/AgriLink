@@ -118,3 +118,18 @@ class PasswordResetOTP(models.Model):
 
     def __str__(self) -> str:
         return f"OTP {self.email} ({'Đã dùng' if self.is_used else 'Đang hiệu lực'})"
+
+
+class GmailOAuthCredential(models.Model):
+    """Lưu refresh_token sau khi quản trị viên ủy quyền tài khoản Gmail gửi OTP."""
+
+    sender_email = models.EmailField(blank=True)
+    refresh_token = models.TextField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Thông tin Gmail OAuth"
+        verbose_name_plural = "Thông tin Gmail OAuth"
+
+    def __str__(self) -> str:
+        return self.sender_email or "Gmail OAuth đã kết nối"

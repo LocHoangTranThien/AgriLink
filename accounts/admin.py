@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from accounts.models import PasswordResetOTP, User
+from accounts.models import GmailOAuthCredential, PasswordResetOTP, User
 
 
 @admin.register(User)
@@ -20,3 +20,8 @@ class PasswordResetOTPAdmin(admin.ModelAdmin):
     list_display = ("email", "user", "expires_at", "attempts", "is_used", "created_at")
     list_filter = ("is_used",)
     search_fields = ("email", "user__username")
+
+
+@admin.register(GmailOAuthCredential)
+class GmailOAuthCredentialAdmin(admin.ModelAdmin):
+    list_display = ("sender_email", "updated_at")

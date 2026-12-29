@@ -265,6 +265,14 @@ def admin_moderation_view(request):
 
     vendors = Vendor.objects.select_related("owner").order_by("is_approved", "name")
     categories = Category.objects.all()
+
+    from django.conf import settings
+    from django.urls import reverse
+    from accounts.email_backend import get_active_gmail_credential
+
+    gmail_refresh_token, gmail_sender_email = get_active_gmail_credential()
+    gmail_callback_uri = request.build_absolute_uri(reverse("accounts:gmail_oauth_callback"))
+
     return render(
         request,
         "catalog/admin_moderation.html",
@@ -272,6 +280,10 @@ def admin_moderation_view(request):
             "vendors": vendors,
             "categories": categories,
             "cat_form": cat_form,
+            "gmail_configured": bool(settings.GMAIL_CLIENT_ID and settings.GMAIL_CLIENT_SECRET),
+            "gmail_connected": bool(gmail_refresh_token),
+            "gmail_sender_email": gmail_sender_email,
+            "gmail_callback_uri": gmail_callback_uri,
         },
     )
 

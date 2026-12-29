@@ -77,6 +77,40 @@
         <button type="submit" class="btn btn-agri btn-sm fw-semibold mt-2">Thêm danh mục</button>
       </form>
     </div>
+    <div class="card card-agri desk-panel bg-white p-3 mb-3">
+      <h2 class="h5 fw-bold mb-2">Kết nối Gmail API gửi OTP</h2>
+      {% if gmail_configured %}
+        {% if gmail_connected %}
+          <div class="alert alert-success py-2 small mb-2">
+            ✓ Đã kết nối Gmail API{% if gmail_sender_email %}: <strong>{{ gmail_sender_email }}</strong>{% endif %}.
+          </div>
+          <form method="post" action="{% url 'accounts:gmail_oauth_test' %}" class="d-flex gap-2 mb-2">
+            {% csrf_token %}
+            <input type="email" name="test_email" value="{{ user.email }}" class="form-control form-control-sm" placeholder="Email nhận thư thử..." required>
+            <button type="submit" class="btn btn-agri btn-sm text-nowrap fw-semibold">Gửi thử</button>
+          </form>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'accounts:gmail_oauth_start' %}" class="btn btn-outline-primary btn-sm">Ủy quyền lại Gmail</a>
+            <form method="post" action="{% url 'accounts:gmail_oauth_disconnect' %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger btn-sm">Ngắt kết nối</button>
+            </form>
+          </div>
+        {% else %}
+          <div class="alert alert-warning py-2 small mb-2">
+            Đã có Client ID & Client Secret, cần quản trị viên đăng nhập Google 1 lần để cấp quyền gửi email.
+          </div>
+          <p class="small text-muted mb-2">
+            Trong Google Cloud Console, thêm Redirect URI này nếu dùng Web Client:<br>
+            <code>{{ gmail_callback_uri }}</code>
+          </p>
+          <a href="{% url 'accounts:gmail_oauth_start' %}" class="btn btn-agri btn-sm w-100 fw-semibold">Kết nối tài khoản Gmail gửi OTP</a>
+        {% endif %}
+      {% else %}
+        <p class="small text-muted mb-0">Chưa khai báo <code>GMAIL_CLIENT_ID</code> và <code>GMAIL_CLIENT_SECRET</code> trong <code>.env</code>.</p>
+      {% endif %}
+    </div>
+
     <div class="d-grid gap-2">
       <a href="{% url 'orders:admin_orders' %}" class="btn btn-agri fw-semibold">Xem & xử lý đơn hàng người mua</a>
       <a href="{% url 'orders:complaints_manage' %}" class="btn btn-outline-danger fw-semibold">Xử lý khiếu nại đơn hàng</a>

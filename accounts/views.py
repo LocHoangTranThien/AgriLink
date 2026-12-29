@@ -1,3 +1,4 @@
+import secrets
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
@@ -5,7 +6,15 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.core.mail import send_mail
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
+from accounts.decorators import admin_required
+from accounts.email_backend import (
+    build_gmail_auth_url,
+    exchange_code_for_tokens,
+    fetch_gmail_profile_email,
+)
 from accounts.forms import (
     AgriLoginForm,
     AgriRegistrationForm,
@@ -13,7 +22,7 @@ from accounts.forms import (
     ProfileUpdateForm,
     ResetPasswordWithOTPForm,
 )
-from accounts.models import PasswordResetOTP, User
+from accounts.models import GmailOAuthCredential, PasswordResetOTP, User
 
 
 class AgriLoginView(LoginView):
@@ -165,3 +174,98 @@ def reset_password_otp_view(request):
             "saved_email": saved_email,
         },
     )
+
+
+@admin_required
+def gmail_oauth_start_view(request):
+    """Chuyển hướng quản trị viên sang Google để cấp quyền gửi email qua Gmail API."""
+    if not settings.GMAIL_CLIENT_ID or not settings.GMAIL_CLIENT_SECRET:
+        messages.error(request, "Chưa cấu hình GMAIL_CLIENT_ID và GMAIL_CLIENT_SECRET trong .env.")
+        return redirect("catalog:admin_moderation")
+
+    state = secrets.token_urlsafe(24)
+    redirect_uri = request.build_absolute_uri(reverse("accounts:gmail_oauth_callback"))
+    request.session["gmail_oauth_state"] = state
+    request.session["gmail_oauth_redirect_uri"] = redirect_uri
+    return redirect(build_gmail_auth_url(redirect_uri=redirect_uri, state=state))
+
+
+@admin_required
+def gmail_oauth_callback_view(request):
+    """Nhận mã ủy quyền từ Google, đổi lấy refresh_token và lưu vào CSDL."""
+    error = request.GET.get("error")
+    if error:
+        messages.error(request, f"Google từ chối cấp quyền Gmail: {error}")
+        return redirect("catalog:admin_moderation")
+
+    state = request.GET.get("state", "")
+    expected_state = request.session.pop("gmail_oauth_state", "")
+    redirect_uri = request.session.pop(
+        "gmail_oauth_redirect_uri",
+        request.build_absolute_uri(reverse("accounts:gmail_oauth_callback")),
+    )
+    if not state or state != expected_state:
+        messages.error(request, "Phiên xác thực Google OAuth không hợp lệ (sai state). Vui lòng thử lại.")
+        return redirect("catalog:admin_moderation")
+
+    code = (request.GET.get("code") or "").strip()
+    if not code:
+        messages.error(request, "Không nhận được mã code từ Google.")
+        return redirect("catalog:admin_moderation")
+
+    try:
+        token_data = exchange_code_for_tokens(code=code, redirect_uri=redirect_uri)
+    except Exception as exc:
+        messages.error(request, f"Lỗi đổi mã OAuth lấy token: {exc}")
+        return redirect("catalog:admin_moderation")
+
+    refresh_token = (token_data.get("refresh_token") or "").strip()
+    access_token = (token_data.get("access_token") or "").strip()
+    if not refresh_token:
+        existing = GmailOAuthCredential.objects.order_by("-updated_at", "-id").first()
+        if existing and existing.refresh_token:
+            refresh_token = existing.refresh_token
+        else:
+            messages.error(
+                request,
+                "Google không trả về refresh_token. Hãy thu hồi quyền ứng dụng trong tài khoản Google rồi kết nối lại.",
+            )
+            return redirect("catalog:admin_moderation")
+
+    sender_email = fetch_gmail_profile_email(access_token) if access_token else ""
+    GmailOAuthCredential.objects.all().delete()
+    GmailOAuthCredential.objects.create(sender_email=sender_email, refresh_token=refresh_token)
+    messages.success(
+        request,
+        f"Đã kết nối Gmail API thành công ({sender_email or 'tài khoản Google'}). Hệ thống đã sẵn sàng gửi OTP về email!",
+    )
+    return redirect("catalog:admin_moderation")
+
+
+@admin_required
+@require_POST
+def gmail_oauth_disconnect_view(request):
+    GmailOAuthCredential.objects.all().delete()
+    messages.info(request, "Đã ngắt kết nối tài khoản Gmail OAuth.")
+    return redirect("catalog:admin_moderation")
+
+
+@admin_required
+@require_POST
+def gmail_oauth_test_view(request):
+    target_email = (request.POST.get("test_email") or request.user.email or "").strip()
+    if not target_email:
+        messages.error(request, "Vui lòng nhập email nhận thư thử nghiệm.")
+        return redirect("catalog:admin_moderation")
+    try:
+        send_mail(
+            subject="[AgriLink] Kiểm tra kết nối gửi OTP qua Gmail API",
+            message="Xin chào,\n\nĐây là email kiểm tra kết nối Gmail API OAuth 2.0 từ hệ thống AgriLink.\nMã OTP thử nghiệm: 123456.",
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[target_email],
+            fail_silently=False,
+        )
+        messages.success(request, f"Đã gửi email kiểm tra tới {target_email} qua Gmail API!")
+    except Exception as exc:
+        messages.error(request, f"Gửi email thử thất bại: {exc}")
+    return redirect("catalog:admin_moderation")
